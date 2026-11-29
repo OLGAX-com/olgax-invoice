@@ -482,4 +482,4 @@ See the [LICENSE](LICENSE) file for the project's licensing terms.
 <sub>Developed with ❤️ by Team LogiCore | University of Moratuwa | 2026</sub>
 
 </div>
-:::
+
