@@ -1,0 +1,42 @@
+@import url('https://googleapis.com');
+
+:root {
+  /* Core Palette */
+  --color-primary: #142B4D;
+  --color-sidebar: #0D1D35;
+  --color-link: #2458B8;
+  --color-canvas: #F4F6F9;
+  --color-surface: #FFFFFF;
+  --color-border: #DCE3ED;
+  
+  /* Typography Colors */
+  --color-text: #172B45;
+  --color-text-muted: #627187;
+  
+  /* Semantic Colors */
+  --color-success: #147653;
+  --color-warning: #905B0B;
+  --color-error: #B53D3D;
+  
+  /* States & Tints */
+  --color-disabled: #E7EBF1;
+  --color-active-surface: #EAF0FA;
+  --color-success-tint: #EAF6F0;
+  --color-warning-tint: #FFF4DF;
+  --color-error-tint: #FDEEEF;
+
+  /* Layout & Geometry */
+  --sidebar-width: 232px;
+  --control-height: 45px;
+  --radius-card: 12px;
+  --radius-input: 8px;
+}
+
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background-color: var(--color-canvas);
+  color: var(--color-text);
+  margin: 0;
+  padding: 0;
+  -webkit-font-smoothing: antialiased;
+}
