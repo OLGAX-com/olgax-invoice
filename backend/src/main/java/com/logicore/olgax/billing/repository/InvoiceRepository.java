@@ -18,6 +18,8 @@ import java.util.Optional;
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     Optional<Invoice> findByIdAndOrganizationId(Long id, Long organizationId);
 
+    Optional<Invoice> findByIdAndOrganizationIdAndClientId(Long id, Long organizationId, Long clientId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select invoice from Invoice invoice where invoice.id = :id and invoice.organization.id = :organizationId")
     Optional<Invoice> findForPaymentByIdAndOrganizationId(
@@ -28,6 +30,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     Optional<Invoice> findByQuotationIdAndOrganizationId(Long quotationId, Long organizationId);
 
     List<Invoice> findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(Long organizationId, Long clientId);
+
+    List<Invoice> findAllByOrganizationIdOrderByIssueDateDesc(Long organizationId);
 
     List<Invoice> findAllByOrganizationIdAndClientIdAndStatusInOrderByIssueDateDesc(
             Long organizationId, Long clientId, Collection<Invoice.InvoiceStatus> statuses);

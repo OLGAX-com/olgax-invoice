@@ -30,6 +30,9 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     List<Payment> findAllByOrganizationIdAndInvoiceIdOrderByPaymentDateDesc(Long organizationId, Long invoiceId);
 
+    List<Payment> findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
+            Long organizationId, Long clientId);
+
     List<Payment> findAllByOrganizationIdAndStatusOrderByPaymentDateDesc(
             Long organizationId, Payment.PaymentStatus status);
 

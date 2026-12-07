@@ -46,6 +46,21 @@ public class FinancialSummaryCache {
     @Column(columnDefinition = "TEXT")
     private String aiInsightSummary;
 
+    public static FinancialSummaryCache create(
+            Organization organization,
+            LocalDate calculatedDate,
+            BigDecimal dailyRevenue,
+            BigDecimal dailyExpense,
+            String aiInsightSummary) {
+        FinancialSummaryCache cache = new FinancialSummaryCache();
+        cache.organization = organization;
+        cache.calculatedDate = calculatedDate;
+        cache.dailyRevenue = dailyRevenue;
+        cache.dailyExpense = dailyExpense;
+        cache.aiInsightSummary = aiInsightSummary;
+        return cache;
+    }
+
     @PrePersist
     private void setDefaults() {
         if (calculatedDate == null) {

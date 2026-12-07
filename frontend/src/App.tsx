@@ -17,6 +17,11 @@ import { QuotationsPage } from './features/billing/pages/QuotationsPage'
 import { ExpensesPage } from './features/payment/pages/ExpensesPage'
 import { PaymentAnomaliesPage } from './features/payment/pages/PaymentAnomaliesPage'
 import { PaymentsPage } from './features/payment/pages/PaymentsPage'
+import { ClientPortalPage } from './features/intelligence/pages/ClientPortalPage'
+import { DashboardPage } from './features/intelligence/pages/DashboardPage'
+import { InsightsForecastPage } from './features/intelligence/pages/InsightsForecastPage'
+import { NotificationsPage } from './features/intelligence/pages/NotificationsPage'
+import { ReportsPage } from './features/intelligence/pages/ReportsPage'
 
 const publicPaths = ['/login', '/register', '/forgot-password']
 
@@ -37,8 +42,9 @@ function Workspace() {
 
   useEffect(() => {
     if (!user && !publicPaths.includes(path)) window.location.hash = '/login'
-    if (user && publicPaths.includes(path)) window.location.hash = '/profile'
-    if (user?.role === 'CLIENT' && path !== '/profile') window.location.hash = '/profile'
+    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/dashboard'
+    if (user?.role === 'CLIENT' && path !== '/portal') window.location.hash = '/portal'
+    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/dashboard'
     if (user?.role === 'STAFF' && path === '/payments/anomalies') window.location.hash = '/payments'
   }, [path, user])
 
@@ -57,6 +63,10 @@ function Workspace() {
     window.location.hash = nextPath
   }
   const menus = [
+    { id: 'dashboard', label: 'Dashboard', path: '/dashboard' },
+    { id: 'forecast', label: 'Cash-flow forecast', path: '/intelligence/forecast' },
+    { id: 'reports', label: 'Financial reports', path: '/reports' },
+    { id: 'notifications', label: 'Notifications', path: '/notifications' },
     { id: 'profile', label: 'User profile', path: '/profile' },
     { id: 'clients', label: 'Clients', path: '/clients' },
     { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
@@ -70,13 +80,21 @@ function Workspace() {
     { id: 'logout', label: 'Sign out', path: '/logout' },
   ]
   const visibleMenus = user.role === 'CLIENT'
-    ? menus.filter((item) => item.path === '/profile' || item.path === '/logout')
+    ? [
+      { id: 'portal', label: 'Client portal', path: '/portal' },
+      { id: 'logout', label: 'Sign out', path: '/logout' },
+    ]
     : user.role === 'STAFF'
       ? menus.filter((item) => item.path !== '/payments/anomalies')
       : menus
   const clientDetail = path.match(/^\/clients\/(\d+)$/)
 
   let page = <UserProfilePage />
+  if (path === '/dashboard') page = <DashboardPage />
+  if (path === '/intelligence/forecast') page = <InsightsForecastPage />
+  if (path === '/reports') page = <ReportsPage />
+  if (path === '/notifications') page = <NotificationsPage />
+  if (path === '/portal') page = <ClientPortalPage />
   if (path === '/organization') page = <OrganizationSettingsPage />
   if (path === '/security-audit') page = <SecurityAuditPage />
   if (path === '/clients') page = <ClientsPage />

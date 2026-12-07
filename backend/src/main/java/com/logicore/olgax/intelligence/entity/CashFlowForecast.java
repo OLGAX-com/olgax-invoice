@@ -53,6 +53,25 @@ public class CashFlowForecast {
     @Column(precision = 19, scale = 4)
     private BigDecimal confidenceUpper;
 
+    public static CashFlowForecast create(
+            Organization organization,
+            LocalDateTime forecastRunDate,
+            LocalDate targetDate,
+            BigDecimal projectedInflow,
+            BigDecimal projectedOutflow,
+            BigDecimal confidenceLower,
+            BigDecimal confidenceUpper) {
+        CashFlowForecast forecast = new CashFlowForecast();
+        forecast.organization = organization;
+        forecast.forecastRunDate = forecastRunDate;
+        forecast.targetDate = targetDate;
+        forecast.projectedInflow = projectedInflow;
+        forecast.projectedOutflow = projectedOutflow;
+        forecast.confidenceLower = confidenceLower;
+        forecast.confidenceUpper = confidenceUpper;
+        return forecast;
+    }
+
     @PrePersist
     private void setForecastRunDate() {
         if (forecastRunDate == null) {
