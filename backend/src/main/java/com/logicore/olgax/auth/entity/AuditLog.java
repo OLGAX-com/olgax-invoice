@@ -60,6 +60,29 @@ public class AuditLog {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static AuditLog create(
+            Organization organization,
+            User user,
+            String action,
+            String targetEntity,
+            String targetId,
+            String ipAddress,
+            String deviceInfo,
+            String location,
+            String verificationResult) {
+        AuditLog log = new AuditLog();
+        log.organization = organization;
+        log.user = user;
+        log.action = action;
+        log.targetEntity = targetEntity;
+        log.targetId = targetId;
+        log.ipAddress = ipAddress;
+        log.deviceInfo = deviceInfo;
+        log.location = location;
+        log.verificationResult = verificationResult;
+        return log;
+    }
+
     @PrePersist
     private void setCreatedAt() {
         if (createdAt == null) {

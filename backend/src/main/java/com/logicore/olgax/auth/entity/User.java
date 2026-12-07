@@ -80,6 +80,24 @@ public class User implements UserDetails {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static User create(
+            Organization organization,
+            String fullName,
+            String email,
+            String passwordHash,
+            String phone,
+            RoleType role) {
+        User user = new User();
+        user.organization = organization;
+        user.fullName = fullName;
+        user.email = email;
+        user.passwordHash = passwordHash;
+        user.phone = phone;
+        user.role = role;
+        user.status = UserStatus.ACTIVE;
+        return user;
+    }
+
     @PrePersist
     private void setCreatedAt() {
         if (createdAt == null) {

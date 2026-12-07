@@ -74,6 +74,27 @@ public class LoginAttempt {
     @Column(length = 50)
     private String outcome;
 
+    public static LoginAttempt create(
+            User user,
+            String emailEntered,
+            String ipAddress,
+            String location,
+            int riskScore,
+            RiskLevel riskLevel,
+            boolean faceRequired,
+            String outcome) {
+        LoginAttempt attempt = new LoginAttempt();
+        attempt.user = user;
+        attempt.emailEntered = emailEntered;
+        attempt.ipAddress = ipAddress;
+        attempt.location = location;
+        attempt.riskScore = riskScore;
+        attempt.riskLevel = riskLevel;
+        attempt.faceRequired = faceRequired;
+        attempt.outcome = outcome;
+        return attempt;
+    }
+
     @PrePersist
     private void setAttemptedAt() {
         if (attemptedAt == null) {

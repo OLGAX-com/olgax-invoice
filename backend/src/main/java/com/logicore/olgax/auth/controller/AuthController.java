@@ -1,0 +1,89 @@
+package com.logicore.olgax.auth.controller;
+
+import com.logicore.olgax.auth.dto.AuthResponse;
+import com.logicore.olgax.auth.dto.ChangePasswordRequest;
+import com.logicore.olgax.auth.dto.FaceVerifyRequest;
+import com.logicore.olgax.auth.dto.LoginRequest;
+import com.logicore.olgax.auth.dto.PasswordResetRequest;
+import com.logicore.olgax.auth.dto.RegisterRequest;
+import com.logicore.olgax.auth.dto.UserProfileUpdateRequest;
+import com.logicore.olgax.auth.dto.UserResponse;
+import com.logicore.olgax.auth.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.Valid;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+    private final AuthService authService;
+
+    public AuthController(AuthService authService) {
+        this.authService = authService;
+    }
+
+    @PostMapping("/register")
+    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+        return authService.register(request);
+    }
+
+    @PostMapping("/login")
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, HttpServletRequest servletRequest) {
+        return authService.login(request, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/verify-face")
+    public AuthResponse verifyFace(@Valid @RequestBody FaceVerifyRequest request) {
+        return authService.verifyFace(request);
+    }
+
+    @PostMapping("/forgot-password")
+    public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody PasswordResetRequest request) {
+        authService.requestPasswordReset(request);
+        return ResponseEntity.ok(Map.of(
+                "message", "If the account exists, password reset instructions have been sent."));
+    }
+
+    @PostMapping("/reset-password")
+    public ResponseEntity<Map<String, String>> resetPassword(@RequestBody PasswordResetRequest request) {
+        authService.resetPassword(request);
+        return ResponseEntity.ok(Map.of("message", "Your password has been updated."));
+    }
+
+    @PostMapping("/change-password")
+    public ResponseEntity<Map<String, String>> changePassword(
+            Authentication authentication, @Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(authentication.getName(), request);
+        return ResponseEntity.ok(Map.of("message", "Your password has been updated."));
+    }
+
+    @PostMapping("/enroll-face")
+    public ResponseEntity<Map<String, String>> enrollFace(
+            Authentication authentication,
+            @Valid @RequestBody FaceVerifyRequest request,
+            HttpServletRequest servletRequest) {
+        authService.enrollFace(authentication.getName(), request, servletRequest.getRemoteAddr());
+        return ResponseEntity.ok(Map.of("message", "Face template enrolled."));
+    }
+
+    @GetMapping("/me")
+    public UserResponse me(Authentication authentication) {
+        return authService.currentUser(authentication.getName());
+    }
+
+    @PutMapping("/me")
+    public UserResponse updateProfile(
+            Authentication authentication, @Valid @RequestBody UserProfileUpdateRequest request) {
+        return authService.updateProfile(authentication.getName(), request);
+    }
+}

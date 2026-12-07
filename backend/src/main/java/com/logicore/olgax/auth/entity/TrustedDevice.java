@@ -52,6 +52,19 @@ public class TrustedDevice {
 
     private LocalDateTime lastUsedAt;
 
+    public static TrustedDevice create(
+            User user, String fingerprint, String deviceName, String ipAddress, String location) {
+        TrustedDevice device = new TrustedDevice();
+        device.user = user;
+        device.deviceFingerprint = fingerprint;
+        device.deviceName = deviceName;
+        device.lastIp = ipAddress;
+        device.lastLocation = location;
+        device.isTrusted = true;
+        device.lastUsedAt = LocalDateTime.now();
+        return device;
+    }
+
     @PrePersist
     private void setFirstSeenAt() {
         if (firstSeenAt == null) {

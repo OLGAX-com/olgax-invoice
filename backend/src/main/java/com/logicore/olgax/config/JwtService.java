@@ -22,18 +22,24 @@ public class JwtService {
 
     private final SecretKey signingKey;
     private final long expirationMs;
+    private final long refreshExpirationMs;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
-            @Value("${app.jwt.expiration-ms}") long expirationMs) {
+            @Value("${app.jwt.expiration-ms}") long expirationMs,
+            @Value("${app.jwt.refresh-expiration-ms:604800000}") long refreshExpirationMs) {
         if (secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalArgumentException("JWT secret must be at least 32 bytes long");
         }
         if (expirationMs <= 0) {
             throw new IllegalArgumentException("JWT expiration must be greater than zero");
         }
+        if (refreshExpirationMs <= expirationMs) {
+            throw new IllegalArgumentException("JWT refresh expiration must exceed access expiration");
+        }
         this.signingKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
+        this.refreshExpirationMs = refreshExpirationMs;
     }
 
     public String generateToken(User user) {
@@ -41,6 +47,18 @@ public class JwtService {
     }
 
     public String generateToken(User user, Long clientId) {
+        return generateToken(user, clientId, "access", expirationMs);
+    }
+
+    public String generateRefreshToken(User user) {
+        return generateRefreshToken(user, null);
+    }
+
+    public String generateRefreshToken(User user, Long clientId) {
+        return generateToken(user, clientId, "refresh", refreshExpirationMs);
+    }
+
+    private String generateToken(User user, Long clientId, String tokenType, long lifetimeMs) {
         if (user.getRole() == RoleType.CLIENT && clientId == null) {
             throw new IllegalArgumentException("A client ID is required for CLIENT tokens");
         }
@@ -49,6 +67,7 @@ public class JwtService {
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());
         claims.put("role", user.getRole().name());
+        claims.put("tokenType", tokenType);
         if (user.getOrganization() != null) {
             claims.put("organizationId", user.getOrganization().getId());
         }
@@ -61,7 +80,7 @@ public class JwtService {
                 .setClaims(claims)
                 .setSubject(user.getEmail())
                 .setIssuedAt(now)
-                .setExpiration(new Date(now.getTime() + expirationMs))
+                .setExpiration(new Date(now.getTime() + lifetimeMs))
                 .signWith(signingKey, SignatureAlgorithm.HS256)
                 .compact();
     }
@@ -100,6 +119,7 @@ public class JwtService {
         try {
             Claims claims = parseClaims(token);
             return expectedEmail.equals(claims.getSubject())
+                    && !"refresh".equals(claims.get("tokenType", String.class))
                     && claims.getExpiration() != null
                     && claims.getExpiration().after(new Date());
         } catch (JwtException | IllegalArgumentException exception) {

@@ -56,6 +56,15 @@ public class Organization {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static Organization create(String name, String email, String phone, String currency) {
+        Organization organization = new Organization();
+        organization.name = name;
+        organization.email = email;
+        organization.phone = phone;
+        organization.currency = currency;
+        return organization;
+    }
+
     @PrePersist
     private void setCreatedAt() {
         if (createdAt == null) {

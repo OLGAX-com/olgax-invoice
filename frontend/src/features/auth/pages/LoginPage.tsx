@@ -1,0 +1,74 @@
+import { useState, type FormEvent } from 'react'
+import { Button, Feedback, Input } from '../../../components/ui'
+import type { AuthResponse } from '../../../context/auth-context'
+import { useAuth } from '../../../context/useAuth'
+import api from '../../../lib/axios'
+import { FaceVerificationModal } from '../components/FaceVerificationModal'
+import { errorMessage, getDeviceFingerprint } from '../utils'
+
+export function LoginPage() {
+  const { setSession } = useAuth()
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [challengeToken, setChallengeToken] = useState('')
+  const [faceOpen, setFaceOpen] = useState(false)
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState('')
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError('')
+    setIsLoading(true)
+    try {
+      const response = await api.post<AuthResponse>('/auth/login', {
+        email,
+        password,
+        deviceFingerprint: getDeviceFingerprint(),
+        deviceName: navigator.userAgent.slice(0, 240),
+        location: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      })
+      if (response.data.status === 'FACE_REQUIRED' && response.data.challengeToken) {
+        setChallengeToken(response.data.challengeToken)
+        setFaceOpen(true)
+      } else {
+        setSession(response.data)
+      }
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const completeFaceLogin = (response?: AuthResponse) => {
+    if (response) setSession(response)
+  }
+
+  return (
+    <main className="min-h-screen bg-canvas flex items-center justify-center p-5">
+      <section className="w-full max-w-md rounded-card border border-border bg-surface p-8 shadow-sm">
+        <div className="mb-7">
+          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-input bg-primary font-bold text-white">O</div>
+          <h1 className="text-2xl font-bold text-text">Welcome back</h1>
+          <p className="mt-1 text-sm text-muted">Sign in to your Olgax Invoice workspace.</p>
+        </div>
+        <form className="space-y-4" onSubmit={submit}>
+          <Input label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
+          <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
+          {error && <Feedback type="error" message={error} />}
+          <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Signing in...">Sign in</Button>
+        </form>
+        <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
+          <a href="#/forgot-password" className="hover:underline">Forgot password?</a>
+          <a href="#/register" className="hover:underline">Create organization</a>
+        </div>
+      </section>
+      <FaceVerificationModal
+        open={faceOpen}
+        onOpenChange={setFaceOpen}
+        challengeToken={challengeToken}
+        onComplete={completeFaceLogin}
+      />
+    </main>
+  )
+}
