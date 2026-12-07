@@ -46,4 +46,16 @@ public class InvoiceItem {
 
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal lineTotal;
+
+    public static InvoiceItem create(
+            Invoice invoice, PricingItem pricingItem, String description, int quantity, BigDecimal unitPrice) {
+        InvoiceItem item = new InvoiceItem();
+        item.invoice = invoice;
+        item.pricingItem = pricingItem;
+        item.description = description;
+        item.quantity = quantity;
+        item.unitPrice = unitPrice;
+        item.lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        return item;
+    }
 }

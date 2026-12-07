@@ -40,4 +40,13 @@ public class Tax {
 
     @Column(nullable = false)
     private boolean isDefault;
+
+    public static Tax create(Organization organization, String name, BigDecimal rate, boolean isDefault) {
+        Tax tax = new Tax();
+        tax.organization = organization;
+        tax.name = name;
+        tax.rate = rate;
+        tax.isDefault = isDefault;
+        return tax;
+    }
 }

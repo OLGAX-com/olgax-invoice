@@ -80,8 +80,17 @@ public class Invoice {
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal discountTotal = BigDecimal.ZERO;
 
+    @Column(length = 150)
+    private String discountLabel;
+
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal taxTotal = BigDecimal.ZERO;
+
+    @Column(length = 150)
+    private String taxLabel;
+
+    @Column(precision = 9, scale = 4)
+    private BigDecimal taxRate;
 
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal grandTotal = BigDecimal.ZERO;
@@ -102,6 +111,22 @@ public class Invoice {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    public static Invoice create(
+            Organization organization,
+            Client client,
+            String invoiceNumber,
+            LocalDate issueDate,
+            LocalDate dueDate) {
+        Invoice invoice = new Invoice();
+        invoice.organization = organization;
+        invoice.client = client;
+        invoice.invoiceNumber = invoiceNumber;
+        invoice.issueDate = issueDate;
+        invoice.dueDate = dueDate;
+        invoice.status = InvoiceStatus.DRAFT;
+        return invoice;
+    }
 
     @PrePersist
     private void setDefaults() {

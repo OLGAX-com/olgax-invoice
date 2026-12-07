@@ -21,7 +21,7 @@ interface OrganizationUser {
 }
 
 export function OrganizationSettingsPage() {
-  const { user } = useAuth()
+  const { user, updateUser } = useAuth()
   const [organization, setOrganization] = useState({ name: '', taxId: '', currency: '', bankDetails: '' })
   const [users, setUsers] = useState<OrganizationUser[]>([])
   const [invite, setInvite] = useState({ fullName: '', email: '', role: 'STAFF', temporaryPassword: '' })
@@ -69,7 +69,8 @@ export function OrganizationSettingsPage() {
     setMessage('')
     setIsLoading(true)
     try {
-      await api.put('/org', organization)
+      const { data } = await api.put<{ currency: string | null }>('/org', organization)
+      if (user) updateUser({ ...user, currency: data.currency })
       setMessage('Organization settings have been saved.')
     } catch (requestError) {
       setError(errorMessage(requestError))

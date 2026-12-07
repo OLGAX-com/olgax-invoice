@@ -46,4 +46,16 @@ public class QuotationItem {
 
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal lineTotal;
+
+    public static QuotationItem create(
+            Quotation quotation, PricingItem pricingItem, String description, int quantity, BigDecimal unitPrice) {
+        QuotationItem item = new QuotationItem();
+        item.quotation = quotation;
+        item.pricingItem = pricingItem;
+        item.description = description;
+        item.quantity = quantity;
+        item.unitPrice = unitPrice;
+        item.lineTotal = unitPrice.multiply(BigDecimal.valueOf(quantity));
+        return item;
+    }
 }

@@ -8,6 +8,7 @@ export interface AuthUser {
   role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'CLIENT'
   organizationId: number
   organizationName: string
+  currency: string | null
   faceEnrolled: boolean
 }
 

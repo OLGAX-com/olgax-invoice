@@ -46,4 +46,17 @@ public class PricingItem {
 
     @Column(nullable = false)
     private boolean isActive = true;
+
+    public static PricingItem create(
+            Organization organization, String name, String description, BigDecimal basePrice, String unit) {
+        PricingItem item = new PricingItem();
+        item.organization = organization;
+        item.name = name;
+        item.description = description;
+        item.basePrice = basePrice;
+        item.unit = unit;
+        item.isActive = true;
+        return item;
+    }
+
 }

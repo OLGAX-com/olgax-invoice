@@ -60,6 +60,23 @@ public class Client {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static Client create(
+            Organization organization,
+            String name,
+            String email,
+            String phone,
+            String address,
+            String taxNo) {
+        Client client = new Client();
+        client.organization = organization;
+        client.name = name;
+        client.email = email;
+        client.phone = phone;
+        client.address = address;
+        client.taxNo = taxNo;
+        return client;
+    }
+
     @PrePersist
     private void setDefaults() {
         if (createdAt == null) {

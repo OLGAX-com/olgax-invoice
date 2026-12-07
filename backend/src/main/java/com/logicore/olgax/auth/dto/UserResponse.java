@@ -11,6 +11,7 @@ public record UserResponse(
         RoleType role,
         Long organizationId,
         String organizationName,
+        String currency,
         boolean faceEnrolled) {
 
     public static UserResponse from(User user) {
@@ -22,6 +23,7 @@ public record UserResponse(
                 user.getRole(),
                 user.getOrganization().getId(),
                 user.getOrganization().getName(),
+                user.getOrganization().getCurrency(),
                 user.isFaceEnrolled());
     }
 }

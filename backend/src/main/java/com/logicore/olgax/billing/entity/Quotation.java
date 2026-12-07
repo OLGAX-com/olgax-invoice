@@ -72,16 +72,44 @@ public class Quotation {
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal discountTotal = BigDecimal.ZERO;
 
+    @Column(length = 150)
+    private String discountLabel;
+
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal taxTotal = BigDecimal.ZERO;
 
+    @Column(length = 150)
+    private String taxLabel;
+
+    @Column(precision = 9, scale = 4)
+    private BigDecimal taxRate;
+
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal grandTotal = BigDecimal.ZERO;
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
 
     @OneToMany(mappedBy = "quotation", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("id ASC")
     @ToString.Exclude
     private List<QuotationItem> items = new ArrayList<>();
+
+    public static Quotation create(
+            Organization organization,
+            Client client,
+            String quotationNumber,
+            LocalDate issueDate,
+            LocalDate validUntil) {
+        Quotation quotation = new Quotation();
+        quotation.organization = organization;
+        quotation.client = client;
+        quotation.quotationNumber = quotationNumber;
+        quotation.issueDate = issueDate;
+        quotation.validUntil = validUntil;
+        quotation.status = QuotationStatus.DRAFT;
+        return quotation;
+    }
 
     @PrePersist
     private void setDefaults() {

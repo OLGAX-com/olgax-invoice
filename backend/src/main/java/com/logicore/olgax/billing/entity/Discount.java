@@ -63,4 +63,26 @@ public class Discount {
 
     @Column(nullable = false)
     private boolean isActive = true;
+
+    public static Discount create(
+            Organization organization,
+            String name,
+            DiscountType type,
+            BigDecimal value,
+            BigDecimal minAmount,
+            Integer minQuantity,
+            LocalDate validFrom,
+            LocalDate validTo) {
+        Discount discount = new Discount();
+        discount.organization = organization;
+        discount.name = name;
+        discount.type = type;
+        discount.value = value;
+        discount.minAmount = minAmount;
+        discount.minQuantity = minQuantity;
+        discount.validFrom = validFrom;
+        discount.validTo = validTo;
+        discount.isActive = true;
+        return discount;
+    }
 }
