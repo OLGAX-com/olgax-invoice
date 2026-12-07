@@ -68,6 +68,24 @@ public class NotificationAlert {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static NotificationAlert create(
+            Organization organization,
+            User user,
+            Client client,
+            AlertType type,
+            String title,
+            String message) {
+        NotificationAlert alert = new NotificationAlert();
+        alert.organization = organization;
+        alert.user = user;
+        alert.client = client;
+        alert.type = type;
+        alert.title = title;
+        alert.message = message;
+        alert.isRead = false;
+        return alert;
+    }
+
     @PrePersist
     private void setCreatedAt() {
         if (createdAt == null) {

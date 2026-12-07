@@ -65,6 +65,12 @@ public class Expense {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    public static Expense create(Organization organization) {
+        Expense expense = new Expense();
+        expense.organization = organization;
+        return expense;
+    }
+
     @PrePersist
     private void setDefaults() {
         if (expenseDate == null) {

@@ -14,6 +14,9 @@ import { InvoiceBuilderPage } from './features/billing/pages/InvoiceBuilderPage'
 import { InvoicesPage } from './features/billing/pages/InvoicesPage'
 import { PricingCatalogPage } from './features/billing/pages/PricingCatalogPage'
 import { QuotationsPage } from './features/billing/pages/QuotationsPage'
+import { ExpensesPage } from './features/payment/pages/ExpensesPage'
+import { PaymentAnomaliesPage } from './features/payment/pages/PaymentAnomaliesPage'
+import { PaymentsPage } from './features/payment/pages/PaymentsPage'
 
 const publicPaths = ['/login', '/register', '/forgot-password']
 
@@ -36,6 +39,7 @@ function Workspace() {
     if (!user && !publicPaths.includes(path)) window.location.hash = '/login'
     if (user && publicPaths.includes(path)) window.location.hash = '/profile'
     if (user?.role === 'CLIENT' && path !== '/profile') window.location.hash = '/profile'
+    if (user?.role === 'STAFF' && path === '/payments/anomalies') window.location.hash = '/payments'
   }, [path, user])
 
   if (!user) {
@@ -58,13 +62,18 @@ function Workspace() {
     { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
     { id: 'quotations', label: 'Quotations', path: '/quotations' },
     { id: 'invoices', label: 'Invoices', path: '/invoices' },
+    { id: 'payments', label: 'Payments', path: '/payments' },
+    { id: 'payment-anomalies', label: 'Payment anomalies', path: '/payments/anomalies' },
+    { id: 'expenses', label: 'Expenses', path: '/expenses' },
     { id: 'organization', label: 'Organization settings', path: '/organization' },
     { id: 'audit', label: 'Security audit', path: '/security-audit' },
     { id: 'logout', label: 'Sign out', path: '/logout' },
   ]
   const visibleMenus = user.role === 'CLIENT'
     ? menus.filter((item) => item.path === '/profile' || item.path === '/logout')
-    : menus
+    : user.role === 'STAFF'
+      ? menus.filter((item) => item.path !== '/payments/anomalies')
+      : menus
   const clientDetail = path.match(/^\/clients\/(\d+)$/)
 
   let page = <UserProfilePage />
@@ -76,8 +85,16 @@ function Workspace() {
   if (path === '/quotations') page = <QuotationsPage />
   if (path === '/invoices') page = <InvoicesPage />
   if (path === '/invoices/new') page = <InvoiceBuilderPage />
+  if (path === '/payments') page = <PaymentsPage />
+  if (path === '/payments/anomalies') page = <PaymentAnomaliesPage />
+  if (path === '/expenses') page = <ExpensesPage />
 
-  return <AppShell menus={visibleMenus} activePath={clientDetail ? '/clients' : path} onNavigate={navigate}>{page}</AppShell>
+  const activePath = clientDetail
+    ? '/clients'
+    : path === '/invoices/new'
+      ? '/invoices'
+      : path
+  return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate}>{page}</AppShell>
 }
 
 function App() {

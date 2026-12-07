@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCase(String email);
@@ -15,6 +16,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByIdAndOrganizationId(Long id, Long organizationId);
 
     List<User> findAllByOrganizationIdOrderByFullNameAsc(Long organizationId);
+
+    Optional<User> findFirstByOrganizationIdAndRoleInOrderByFullNameAsc(
+            Long organizationId, Collection<RoleType> roles);
 
     long countByOrganizationIdAndFaceEnrolledTrue(Long organizationId);
 

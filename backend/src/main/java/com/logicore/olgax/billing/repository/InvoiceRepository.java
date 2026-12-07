@@ -4,8 +4,10 @@ import com.logicore.olgax.billing.entity.Invoice;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
+import jakarta.persistence.LockModeType;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -15,6 +17,11 @@ import java.util.Optional;
 
 public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
     Optional<Invoice> findByIdAndOrganizationId(Long id, Long organizationId);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select invoice from Invoice invoice where invoice.id = :id and invoice.organization.id = :organizationId")
+    Optional<Invoice> findForPaymentByIdAndOrganizationId(
+            @Param("id") Long id, @Param("organizationId") Long organizationId);
 
     Optional<Invoice> findFirstByOrganizationIdAndHashSignature(Long organizationId, String hashSignature);
 

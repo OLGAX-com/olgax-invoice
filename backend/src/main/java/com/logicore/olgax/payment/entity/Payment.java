@@ -10,6 +10,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
@@ -23,7 +24,10 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payments")
+@Table(name = "payments", indexes = {
+        @Index(name = "idx_payment_org_reference", columnList = "organization_id,gateway_reference"),
+        @Index(name = "idx_payment_org_anomaly_status", columnList = "organization_id,is_anomaly,status")
+})
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
@@ -38,6 +42,7 @@ public class Payment {
 
     public enum PaymentStatus {
         COMPLETED,
+        PARTIAL,
         PENDING,
         FAILED,
         REFUNDED
@@ -68,6 +73,16 @@ public class Payment {
     @Column(unique = true, length = 255)
     private String gatewayReference;
 
+    @Column(length = 255)
+    private String gatewayReferenceEvidence;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "original_payment_id")
+    private Payment originalPayment;
+
+    @Column(length = 500)
+    private String refundReason;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private PaymentStatus status = PaymentStatus.PENDING;
@@ -80,6 +95,20 @@ public class Payment {
 
     @Column(columnDefinition = "TEXT")
     private String notes;
+
+    public static Payment create(
+            Organization organization,
+            Invoice invoice,
+            BigDecimal amount,
+            PaymentMethod paymentMethod) {
+        Payment payment = new Payment();
+        payment.organization = organization;
+        payment.invoice = invoice;
+        payment.amount = amount;
+        payment.paymentMethod = paymentMethod;
+        payment.status = PaymentStatus.PENDING;
+        return payment;
+    }
 
     @PrePersist
     private void setDefaults() {
