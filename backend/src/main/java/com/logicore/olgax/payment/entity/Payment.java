@@ -1,0 +1,93 @@
+package com.logicore.olgax.payment.entity;
+
+import com.logicore.olgax.auth.entity.Organization;
+import com.logicore.olgax.billing.entity.Invoice;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+@Entity
+@Table(name = "payments")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Payment {
+
+    public enum PaymentMethod {
+        CASH,
+        BANK_TRANSFER,
+        STRIPE,
+        PAYPAL
+    }
+
+    public enum PaymentStatus {
+        COMPLETED,
+        PENDING,
+        FAILED,
+        REFUNDED
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "organization_id", nullable = false)
+    private Organization organization;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "invoice_id")
+    private Invoice invoice;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal amount;
+
+    @Column(nullable = false)
+    private LocalDateTime paymentDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private PaymentMethod paymentMethod;
+
+    @Column(unique = true, length = 255)
+    private String gatewayReference;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentStatus status = PaymentStatus.PENDING;
+
+    @Column(nullable = false)
+    private boolean isAnomaly;
+
+    @Column(length = 1000)
+    private String anomalyReason;
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
+    @PrePersist
+    private void setDefaults() {
+        if (paymentDate == null) {
+            paymentDate = LocalDateTime.now();
+        }
+        if (status == null) {
+            status = PaymentStatus.PENDING;
+        }
+    }
+}
