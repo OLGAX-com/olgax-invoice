@@ -22,8 +22,11 @@ import { DashboardPage } from './features/intelligence/pages/DashboardPage'
 import { InsightsForecastPage } from './features/intelligence/pages/InsightsForecastPage'
 import { NotificationsPage } from './features/intelligence/pages/NotificationsPage'
 import { ReportsPage } from './features/intelligence/pages/ReportsPage'
+import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
 
 const publicPaths = ['/login', '/register', '/forgot-password']
+const openPaths = [...publicPaths, '/design-system']
+const clientPaths = ['/portal', '/notifications', '/profile', '/design-system']
 
 function currentPath() {
   const path = window.location.hash.slice(1).split('?')[0]
@@ -41,14 +44,14 @@ function Workspace() {
   }, [])
 
   useEffect(() => {
-    if (!user && !publicPaths.includes(path)) window.location.hash = '/login'
+    if (!user && !openPaths.includes(path)) window.location.hash = '/login'
     if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/dashboard'
-    if (user?.role === 'CLIENT' && path !== '/portal') window.location.hash = '/portal'
+    if (user?.role === 'CLIENT' && !clientPaths.includes(path)) window.location.hash = '/portal'
     if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/dashboard'
-    if (user?.role === 'STAFF' && path === '/payments/anomalies') window.location.hash = '/payments'
   }, [path, user])
 
   if (!user) {
+    if (path === '/design-system') return <DesignSystemSpecimen />
     if (path === '/register') return <RegisterPage />
     if (path === '/forgot-password') return <ForgotPasswordPage />
     return <LoginPage />
@@ -62,12 +65,8 @@ function Workspace() {
     }
     window.location.hash = nextPath
   }
-  const menus = [
+  const businessMenus = [
     { id: 'dashboard', label: 'Dashboard', path: '/dashboard' },
-    { id: 'forecast', label: 'Cash-flow forecast', path: '/intelligence/forecast' },
-    { id: 'reports', label: 'Financial reports', path: '/reports' },
-    { id: 'notifications', label: 'Notifications', path: '/notifications' },
-    { id: 'profile', label: 'User profile', path: '/profile' },
     { id: 'clients', label: 'Clients', path: '/clients' },
     { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
     { id: 'quotations', label: 'Quotations', path: '/quotations' },
@@ -75,21 +74,26 @@ function Workspace() {
     { id: 'payments', label: 'Payments', path: '/payments' },
     { id: 'payment-anomalies', label: 'Payment anomalies', path: '/payments/anomalies' },
     { id: 'expenses', label: 'Expenses', path: '/expenses' },
-    { id: 'organization', label: 'Organization settings', path: '/organization' },
+    { id: 'forecast', label: 'AI Forecast & Insights', path: '/intelligence/forecast' },
+    { id: 'reports', label: 'Financial Reports', path: '/reports' },
+    { id: 'notifications', label: 'Notifications', path: '/notifications' },
+    { id: 'organization', label: 'Organization & Roles', path: '/organization' },
     { id: 'audit', label: 'Security audit', path: '/security-audit' },
+    { id: 'profile', label: 'Profile', path: '/profile' },
     { id: 'logout', label: 'Sign out', path: '/logout' },
   ]
   const visibleMenus = user.role === 'CLIENT'
     ? [
       { id: 'portal', label: 'Client portal', path: '/portal' },
+      { id: 'notifications', label: 'Notifications', path: '/notifications' },
+      { id: 'profile', label: 'Profile', path: '/profile' },
       { id: 'logout', label: 'Sign out', path: '/logout' },
     ]
-    : user.role === 'STAFF'
-      ? menus.filter((item) => item.path !== '/payments/anomalies')
-      : menus
+    : businessMenus
   const clientDetail = path.match(/^\/clients\/(\d+)$/)
 
   let page = <UserProfilePage />
+  if (path === '/design-system') page = <DesignSystemSpecimen />
   if (path === '/dashboard') page = <DashboardPage />
   if (path === '/intelligence/forecast') page = <InsightsForecastPage />
   if (path === '/reports') page = <ReportsPage />

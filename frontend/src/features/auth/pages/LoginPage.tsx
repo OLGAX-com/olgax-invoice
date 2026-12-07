@@ -15,6 +15,18 @@ export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
 
+  const fillDemoCredentials = (role: 'Admin' | 'Staff' | 'Client') => {
+    const credentials = {
+      Admin: { email: 'admin@olgax.com', password: 'Admin@123' },
+      Staff: { email: 'staff@olgax.com', password: 'Staff@123' },
+      Client: { email: 'client@acme.com', password: 'Client@123' },
+    }[role]
+    localStorage.setItem('olgax-device-fingerprint', `olgax-demo-${role.toLowerCase()}`)
+    setEmail(credentials.email)
+    setPassword(credentials.password)
+    setError('')
+  }
+
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
@@ -53,6 +65,14 @@ export function LoginPage() {
           <p className="mt-1 text-sm text-muted">Sign in to your Olgax Invoice workspace.</p>
         </div>
         <form className="space-y-4" onSubmit={submit}>
+          <div className="space-y-2 rounded-input border border-border bg-canvas p-3">
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Fill demo credentials</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" className="h-9 px-3 text-xs" onClick={() => fillDemoCredentials('Admin')}>Admin</Button>
+              <Button type="button" variant="secondary" className="h-9 px-3 text-xs" onClick={() => fillDemoCredentials('Staff')}>Staff</Button>
+              <Button type="button" variant="secondary" className="h-9 px-3 text-xs" onClick={() => fillDemoCredentials('Client')}>Client</Button>
+            </div>
+          </div>
           <Input label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           {error && <Feedback type="error" message={error} />}

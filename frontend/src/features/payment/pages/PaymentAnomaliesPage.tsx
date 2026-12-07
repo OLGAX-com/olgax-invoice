@@ -7,6 +7,7 @@ import type { Payment } from '../types'
 
 export function PaymentAnomaliesPage() {
   const { user } = useAuth()
+  const canResolve = user?.role === 'ADMIN' || user?.role === 'MANAGER'
   const currency = user?.currency ?? 'USD'
   const [payments, setPayments] = useState<Payment[]>([])
   const [error, setError] = useState('')
@@ -58,7 +59,7 @@ export function PaymentAnomaliesPage() {
       {payments.length === 0 ? (
         <EmptyState title="No payment anomalies" description="Flagged payments requiring a decision will appear here." />
       ) : (
-        <DataTable headers={['Date', 'Invoice', 'Method', 'Amount', 'Anomaly reason', 'Actions']}>
+        <DataTable headers={['Date', 'Invoice', 'Method', 'Amount', 'Anomaly reason', canResolve ? 'Actions' : 'Review access']}>
           {payments.map((payment) => (
             <tr key={payment.id}>
               <td className="px-4 py-3">{new Date(payment.paymentDate).toLocaleString()}</td>
@@ -69,21 +70,23 @@ export function PaymentAnomaliesPage() {
                 <Badge status="error" label={payment.anomalyReason ?? 'Payment requires review'} />
               </td>
               <td className="px-4 py-3">
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    isLoading={processingId === payment.id}
-                    onClick={() => void resolve(payment, 'APPROVE')}
-                  >
-                    Approve &amp; Match
-                  </Button>
-                  <Button
-                    variant="destructive"
-                    disabled={processingId === payment.id}
-                    onClick={() => void resolve(payment, 'REJECT')}
-                  >
-                    Reject
-                  </Button>
-                </div>
+                {canResolve
+                  ? <div className="flex flex-wrap gap-2">
+                    <Button
+                      isLoading={processingId === payment.id}
+                      onClick={() => void resolve(payment, 'APPROVE')}
+                    >
+                      Approve &amp; Match
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={processingId === payment.id}
+                      onClick={() => void resolve(payment, 'REJECT')}
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                  : <span className="text-xs text-muted">Admin or manager approval required</span>}
               </td>
             </tr>
           ))}

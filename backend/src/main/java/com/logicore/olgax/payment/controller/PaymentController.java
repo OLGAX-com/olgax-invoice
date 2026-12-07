@@ -64,7 +64,7 @@ public class PaymentController {
     }
 
     @GetMapping("/anomalies")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
     public List<PaymentResponse> anomalies(Authentication authentication) {
         return paymentService.anomalies(authentication.getName());
     }
