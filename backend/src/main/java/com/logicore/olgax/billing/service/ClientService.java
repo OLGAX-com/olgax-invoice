@@ -151,6 +151,7 @@ public class ClientService {
                 passwordEncoder.encode(request.portalPassword()),
                 client.getPhone(),
                 RoleType.CLIENT);
+        portalUser.setEmailVerified(true);
         client.setPortalUser(userRepository.save(portalUser));
     }
 

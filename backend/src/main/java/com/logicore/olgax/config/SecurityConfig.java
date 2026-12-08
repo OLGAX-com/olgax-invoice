@@ -47,6 +47,7 @@ public class SecurityConfig {
                         SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
                         .requestMatchers("/api/auth/register", "/api/auth/login",
+                                "/api/auth/verify-email-otp", "/api/auth/resend-otp",
                                 "/api/auth/verify-face", "/api/auth/forgot-password",
                                 "/api/auth/reset-password", "/api/payments/webhook/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**")

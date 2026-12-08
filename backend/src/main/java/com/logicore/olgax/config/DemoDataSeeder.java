@@ -93,6 +93,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     @Transactional
     public void run(String... args) {
         if (organizationRepository.count() != 0) {
+            verifyDemoAccounts();
             return;
         }
 
@@ -117,6 +118,9 @@ public class DemoDataSeeder implements CommandLineRunner {
         User portalUser = userRepository.save(User.create(
                 organization, "Acme Accounts Payable", "client@acme.com",
                 passwordEncoder.encode("Client@123"), "+1-555-0103", RoleType.CLIENT));
+        admin.setEmailVerified(true);
+        staff.setEmailVerified(true);
+        portalUser.setEmailVerified(true);
         trustedDeviceRepository.saveAll(List.of(
                 TrustedDevice.create(admin, "olgax-demo-admin", "Olgax demo browser", null, null),
                 TrustedDevice.create(staff, "olgax-demo-staff", "Olgax demo browser", null, null),
@@ -220,6 +224,15 @@ public class DemoDataSeeder implements CommandLineRunner {
                         organization, admin, null, NotificationAlert.AlertType.SECURITY_ALERT,
                         "Demo security workspace ready",
                         "Sample users and organization-scoped records are available for the demonstration.")));
+    }
+
+    private void verifyDemoAccounts() {
+        List.of("admin@olgax.com", "staff@olgax.com", "client@acme.com")
+                .forEach(email -> userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
+                    if (!user.isEmailVerified()) {
+                        user.setEmailVerified(true);
+                    }
+                }));
     }
 
     private Quotation createQuotation(

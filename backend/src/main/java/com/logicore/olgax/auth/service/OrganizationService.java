@@ -80,6 +80,7 @@ public class OrganizationService {
                 passwordEncoder.encode(request.temporaryPassword()),
                 null,
                 request.role()));
+        invited.setEmailVerified(true);
         auditLogService.record(
                 "USER_INVITED", actor, "User", invited.getId().toString(),
                 ipAddress, null, null, "SUCCESS");

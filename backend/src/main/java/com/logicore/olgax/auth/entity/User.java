@@ -67,6 +67,14 @@ public class User implements UserDetails {
     @Column(nullable = false)
     private boolean faceEnrolled;
 
+    @Column(nullable = false)
+    private boolean emailVerified;
+
+    @Column(length = 6)
+    private String otpCode;
+
+    private LocalDateTime otpExpiry;
+
     @Column(columnDefinition = "TEXT")
     private String faceEmbeddingEncrypted;
 
@@ -142,6 +150,6 @@ public class User implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return status == UserStatus.ACTIVE;
+        return status == UserStatus.ACTIVE && emailVerified;
     }
 }

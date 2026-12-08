@@ -14,6 +14,7 @@ export function LoginPage() {
   const [faceOpen, setFaceOpen] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')
+  const [requiresEmailVerification, setRequiresEmailVerification] = useState(false)
 
   const fillDemoCredentials = (role: 'Admin' | 'Staff' | 'Client') => {
     const credentials = {
@@ -25,11 +26,13 @@ export function LoginPage() {
     setEmail(credentials.email)
     setPassword(credentials.password)
     setError('')
+    setRequiresEmailVerification(false)
   }
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
+    setRequiresEmailVerification(false)
     setIsLoading(true)
     try {
       const response = await api.post<AuthResponse>('/auth/login', {
@@ -46,7 +49,11 @@ export function LoginPage() {
         setSession(response.data)
       }
     } catch (requestError) {
-      setError(errorMessage(requestError))
+      const message = errorMessage(requestError)
+      setError(message)
+      setRequiresEmailVerification(message.includes(
+        'Please verify your email address with the OTP sent to your inbox before logging in.',
+      ))
     } finally {
       setIsLoading(false)
     }
@@ -76,6 +83,18 @@ export function LoginPage() {
           <Input label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           {error && <Feedback type="error" message={error} />}
+          {requiresEmailVerification && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                window.location.hash = `/register?verifyEmail=${encodeURIComponent(email.trim())}`
+              }}
+            >
+              Verify your email
+            </Button>
+          )}
           <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Signing in...">Sign in</Button>
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">

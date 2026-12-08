@@ -1,22 +1,38 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Feedback, Input } from '../../../components/ui'
+import { Button, Callout, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
 
+interface RegistrationResponse {
+  status: 'OTP_REQUIRED'
+  email: string
+  message: string
+  devOtp: string | null
+}
+
 export function RegisterPage() {
   const { setSession } = useAuth()
+  const [verificationEmail] = useState(
+    () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('verifyEmail') ?? '',
+  )
   const [form, setForm] = useState({
     organizationName: '',
     fullName: '',
-    email: '',
+    email: verificationEmail,
     password: '',
     phone: '',
     currency: 'USD',
   })
+  const [otpEmail, setOtpEmail] = useState(verificationEmail)
+  const [otp, setOtp] = useState('')
+  const [devOtp, setDevOtp] = useState<string | null>(null)
+  const [isOtpStep, setIsOtpStep] = useState(Boolean(verificationEmail))
   const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [isResending, setIsResending] = useState(false)
 
   const update = (field: keyof typeof form) => (value: string) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -25,14 +41,55 @@ export function RegisterPage() {
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setError('')
+    setSuccess('')
     setIsLoading(true)
     try {
-      const response = await api.post<AuthResponse>('/auth/register', form)
-      setSession(response.data)
+      const response = await api.post<RegistrationResponse>('/auth/register', form)
+      setOtpEmail(response.data.email)
+      setDevOtp(response.data.devOtp)
+      setOtp('')
+      setIsOtpStep(true)
+      setSuccess(response.data.message)
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const verifyOtp = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+    setIsLoading(true)
+    try {
+      const response = await api.post<AuthResponse>('/auth/verify-email-otp', {
+        email: otpEmail,
+        otp,
+      })
+      setSession(response.data)
+      window.location.hash = '/dashboard'
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const resendOtp = async () => {
+    setError('')
+    setSuccess('')
+    setIsResending(true)
+    try {
+      const response = await api.post<RegistrationResponse>('/auth/resend-otp', {
+        email: otpEmail,
+      })
+      setDevOtp(response.data.devOtp)
+      setSuccess(response.data.message)
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    } finally {
+      setIsResending(false)
     }
   }
 
@@ -41,21 +98,78 @@ export function RegisterPage() {
       <section className="w-full max-w-xl rounded-card border border-border bg-surface p-8 shadow-sm">
         <div className="mb-6">
           <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-input bg-primary font-bold text-white">O</div>
-          <h1 className="text-2xl font-bold text-text">Create your organization</h1>
-          <p className="mt-1 text-sm text-muted">Set up your organization and administrator account.</p>
+          <h1 className="text-2xl font-bold text-text">
+            {isOtpStep ? 'Verify your email address' : 'Create your organization'}
+          </h1>
+          <p className="mt-1 text-sm text-muted">
+            {isOtpStep
+              ? `Enter the 6-digit code sent to ${otpEmail}.`
+              : 'Set up your organization and administrator account.'}
+          </p>
         </div>
-        <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
-          <Input label="Organization name" required value={form.organizationName} onChange={(event) => update('organizationName')(event.target.value)} />
-          <Input label="Administrator name" required autoComplete="name" value={form.fullName} onChange={(event) => update('fullName')(event.target.value)} />
-          <Input label="Work email" type="email" required autoComplete="email" value={form.email} onChange={(event) => update('email')(event.target.value)} />
-          <Input label="Phone (optional)" type="tel" value={form.phone} onChange={(event) => update('phone')(event.target.value)} />
-          <Input label="Password" type="password" required minLength={12} autoComplete="new-password" helperText="Use at least 12 characters." value={form.password} onChange={(event) => update('password')(event.target.value)} />
-          <Input label="Currency code" required maxLength={3} value={form.currency} onChange={(event) => update('currency')(event.target.value.toUpperCase())} />
-          {error && <div className="sm:col-span-2"><Feedback type="error" message={error} /></div>}
-          <div className="sm:col-span-2">
-            <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Creating account...">Create account</Button>
-          </div>
-        </form>
+
+        {isOtpStep ? (
+          <form className="space-y-4" onSubmit={verifyOtp}>
+            <Input
+              label="6-digit verification code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              required
+              value={otp}
+              onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
+            />
+            {error && <Feedback type="error" message={error} />}
+            {success && <Feedback type="success" message={success} />}
+            {devOtp && (
+              <Callout variant="info" title="Development verification code">
+                Use this OTP to verify your email: <strong>{devOtp}</strong>
+              </Callout>
+            )}
+            <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Verifying code...">
+              Verify &amp; Activate Account
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              isLoading={isResending}
+              loadingText="Sending code..."
+              onClick={resendOtp}
+            >
+              Resend OTP
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                setIsOtpStep(false)
+                setError('')
+                setSuccess('')
+                setDevOtp(null)
+              }}
+            >
+              Back to registration
+            </Button>
+          </form>
+        ) : (
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={submit}>
+            <Input label="Organization name" required value={form.organizationName} onChange={(event) => update('organizationName')(event.target.value)} />
+            <Input label="Administrator name" required autoComplete="name" value={form.fullName} onChange={(event) => update('fullName')(event.target.value)} />
+            <Input label="Work email" type="email" required autoComplete="email" value={form.email} onChange={(event) => update('email')(event.target.value)} />
+            <Input label="Phone (optional)" type="tel" value={form.phone} onChange={(event) => update('phone')(event.target.value)} />
+            <Input label="Password" type="password" required minLength={12} autoComplete="new-password" helperText="Use at least 12 characters." value={form.password} onChange={(event) => update('password')(event.target.value)} />
+            <Input label="Currency code" required maxLength={3} value={form.currency} onChange={(event) => update('currency')(event.target.value.toUpperCase())} />
+            {error && <div className="sm:col-span-2"><Feedback type="error" message={error} /></div>}
+            <div className="sm:col-span-2">
+              <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Creating account...">Create account</Button>
+            </div>
+          </form>
+        )}
+
         <p className="mt-5 text-center text-sm text-muted">
           Already registered? <a href="#/login" className="font-medium text-link hover:underline">Sign in</a>
         </p>

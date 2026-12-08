@@ -5,9 +5,12 @@ import com.logicore.olgax.auth.dto.ChangePasswordRequest;
 import com.logicore.olgax.auth.dto.FaceVerifyRequest;
 import com.logicore.olgax.auth.dto.LoginRequest;
 import com.logicore.olgax.auth.dto.PasswordResetRequest;
+import com.logicore.olgax.auth.dto.RegistrationResponse;
+import com.logicore.olgax.auth.dto.ResendOtpRequest;
 import com.logicore.olgax.auth.dto.RegisterRequest;
 import com.logicore.olgax.auth.dto.UserProfileUpdateRequest;
 import com.logicore.olgax.auth.dto.UserResponse;
+import com.logicore.olgax.auth.dto.VerifyEmailOtpRequest;
 import com.logicore.olgax.auth.entity.LoginAttempt;
 import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.entity.RoleType;
@@ -54,6 +57,7 @@ public class AuthService {
     private final RiskScoringService riskScoringService;
     private final FaceRecognitionService faceRecognitionService;
     private final AuditLogService auditLogService;
+    private final EmailOtpService emailOtpService;
     private final JavaMailSender mailSender;
     private final String frontendUrl;
     private final String dummyPasswordHash;
@@ -71,6 +75,7 @@ public class AuthService {
             RiskScoringService riskScoringService,
             FaceRecognitionService faceRecognitionService,
             AuditLogService auditLogService,
+            EmailOtpService emailOtpService,
             JavaMailSender mailSender,
             @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.organizationRepository = organizationRepository;
@@ -83,13 +88,14 @@ public class AuthService {
         this.riskScoringService = riskScoringService;
         this.faceRecognitionService = faceRecognitionService;
         this.auditLogService = auditLogService;
+        this.emailOtpService = emailOtpService;
         this.mailSender = mailSender;
         this.frontendUrl = frontendUrl;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
@@ -106,10 +112,60 @@ public class AuthService {
                 passwordEncoder.encode(request.password()),
                 normalize(request.phone()),
                 RoleType.ADMIN));
+        user.setEmailVerified(false);
+        String devOtp = emailOtpService.issueOtp(user);
         auditLogService.record(
                 "REGISTER", user, "Organization", organization.getId().toString(),
                 null, null, null, "SUCCESS");
+        return new RegistrationResponse(
+                "OTP_REQUIRED",
+                email,
+                "A verification code has been sent to your email address.",
+                devOtp);
+    }
+
+    @Transactional
+    public AuthResponse verifyEmailOtp(VerifyEmailOtpRequest request) {
+        String email = request.email().trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST, "Verification code is invalid or expired"));
+        LocalDateTime now = LocalDateTime.now();
+        if (user.isEmailVerified()
+                || user.getOtpCode() == null
+                || user.getOtpExpiry() == null
+                || !user.getOtpExpiry().isAfter(now)
+                || !user.getOtpCode().equals(request.otp())) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Verification code is invalid or expired");
+        }
+
+        user.setEmailVerified(true);
+        user.setOtpCode(null);
+        user.setOtpExpiry(null);
+        auditLogService.record(
+                "EMAIL_VERIFIED", user, "User", user.getId().toString(),
+                null, null, null, "SUCCESS");
         return createAuthenticatedResponse(user);
+    }
+
+    @Transactional
+    public RegistrationResponse resendOtp(ResendOtpRequest request) {
+        String email = request.email().trim().toLowerCase();
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND, "No account exists with this email address"));
+        if (user.isEmailVerified()) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "This email address has already been verified");
+        }
+
+        String devOtp = emailOtpService.issueOtp(user);
+        return new RegistrationResponse(
+                "OTP_REQUIRED",
+                email,
+                "A new verification code has been sent to your email address.",
+                devOtp);
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
@@ -119,7 +175,21 @@ public class AuthService {
         boolean passwordMatches = user == null
                 ? passwordEncoder.matches(request.password(), dummyPasswordHash)
                 : passwordEncoder.matches(request.password(), user.getPassword());
-        if (user == null || !passwordMatches || !user.isEnabled()) {
+        if (user == null || !passwordMatches) {
+            loginAttemptRepository.save(LoginAttempt.create(
+                    user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
+                    false, "FAILED"));
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS);
+        }
+        if (!user.isEmailVerified()) {
+            loginAttemptRepository.save(LoginAttempt.create(
+                    user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
+                    false, "EMAIL_UNVERIFIED"));
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Please verify your email address with the OTP sent to your inbox before logging in.");
+        }
+        if (!user.isEnabled()) {
             loginAttemptRepository.save(LoginAttempt.create(
                     user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
                     false, "FAILED"));

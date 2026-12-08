@@ -5,9 +5,12 @@ import com.logicore.olgax.auth.dto.ChangePasswordRequest;
 import com.logicore.olgax.auth.dto.FaceVerifyRequest;
 import com.logicore.olgax.auth.dto.LoginRequest;
 import com.logicore.olgax.auth.dto.PasswordResetRequest;
+import com.logicore.olgax.auth.dto.RegistrationResponse;
+import com.logicore.olgax.auth.dto.ResendOtpRequest;
 import com.logicore.olgax.auth.dto.RegisterRequest;
 import com.logicore.olgax.auth.dto.UserProfileUpdateRequest;
 import com.logicore.olgax.auth.dto.UserResponse;
+import com.logicore.olgax.auth.dto.VerifyEmailOtpRequest;
 import com.logicore.olgax.auth.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -33,8 +36,18 @@ public class AuthController {
     }
 
     @PostMapping("/register")
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) {
+    public RegistrationResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/verify-email-otp")
+    public AuthResponse verifyEmailOtp(@Valid @RequestBody VerifyEmailOtpRequest request) {
+        return authService.verifyEmailOtp(request);
+    }
+
+    @PostMapping("/resend-otp")
+    public RegistrationResponse resendOtp(@Valid @RequestBody ResendOtpRequest request) {
+        return authService.resendOtp(request);
     }
 
     @PostMapping("/login")
