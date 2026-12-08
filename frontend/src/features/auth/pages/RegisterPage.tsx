@@ -5,12 +5,15 @@ import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
 
-interface RegistrationResponse {
+interface OtpRequiredResponse {
   status: 'OTP_REQUIRED'
   email: string
   message: string
   devOtp: string | null
 }
+
+type RegistrationSuccessResponse = Omit<AuthResponse, 'status'> & { status: 'SUCCESS' }
+type RegistrationResponse = OtpRequiredResponse | RegistrationSuccessResponse
 
 export function RegisterPage() {
   const { setSession } = useAuth()
@@ -44,12 +47,17 @@ export function RegisterPage() {
     setSuccess('')
     setIsLoading(true)
     try {
-      const response = await api.post<RegistrationResponse>('/auth/register', form)
-      setOtpEmail(response.data.email)
-      setDevOtp(response.data.devOtp)
+      const { data } = await api.post<RegistrationResponse>('/auth/register', form)
+      if (data.status === 'SUCCESS') {
+        setSession(data)
+        window.location.hash = '/dashboard'
+        return
+      }
+      setOtpEmail(data.email)
+      setDevOtp(data.devOtp)
       setOtp('')
       setIsOtpStep(true)
-      setSuccess(response.data.message)
+      setSuccess(data.message)
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -81,7 +89,7 @@ export function RegisterPage() {
     setSuccess('')
     setIsResending(true)
     try {
-      const response = await api.post<RegistrationResponse>('/auth/resend-otp', {
+      const response = await api.post<OtpRequiredResponse>('/auth/resend-otp', {
         email: otpEmail,
       })
       setDevOtp(response.data.devOtp)

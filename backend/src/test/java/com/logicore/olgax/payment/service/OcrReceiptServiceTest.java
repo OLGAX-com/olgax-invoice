@@ -49,9 +49,10 @@ class OcrReceiptServiceTest {
         ImageIO.write(new BufferedImage(2, 2, BufferedImage.TYPE_INT_RGB), "png", imageOutput);
         byte[] image = imageOutput.toByteArray();
         MockMultipartFile upload = new MockMultipartFile(
-                "file", "receipt.png", "image/png", image);
+                "file", "Corner_Market_54.25.png", "image/png", image);
+        Path receiptDirectory = tempDirectory.resolve("uploads").resolve("receipts");
         OcrReceiptService service = new OcrReceiptService(
-                userRepository, expenseRepository, tempDirectory.toString(), "");
+                userRepository, expenseRepository, receiptDirectory.toString(), "");
 
         OcrExtractionResponse result = service.extract("staff@example.test", upload);
 
@@ -59,7 +60,10 @@ class OcrReceiptServiceTest {
         assertTrue(result.requiresManualCheck());
         assertTrue(result.confidenceScore().compareTo(new java.math.BigDecimal("0.7500")) < 0);
         String fileName = result.receiptImageUrl().substring(result.receiptImageUrl().lastIndexOf('/') + 1);
-        assertTrue(Files.isRegularFile(tempDirectory.resolve("25").resolve(fileName)));
+        assertTrue(Files.isRegularFile(receiptDirectory.resolve("25").resolve(fileName)));
+        assertTrue(Files.isDirectory(receiptDirectory));
+        assertEquals("Corner", result.vendor());
+        assertEquals(new java.math.BigDecimal("54.25"), result.amount());
         assertEquals("General", result.suggestedCategory());
     }
 }

@@ -38,14 +38,20 @@ public class EmailOtpService {
 
         logger.info("[DEV OTP] Email: {} | OTP: {}", user.getEmail(), otp);
         if (smtpHost != null && !smtpHost.isBlank()) {
-            SimpleMailMessage message = new SimpleMailMessage();
-            message.setTo(user.getEmail());
-            message.setSubject("Olgax Invoice email verification");
-            message.setText("Your Olgax Invoice verification code is " + otp
-                    + ". It expires in " + OTP_EXPIRY_MINUTES + " minutes.");
-            mailSender.send(message);
+            try {
+                SimpleMailMessage message = new SimpleMailMessage();
+                message.setTo(user.getEmail());
+                message.setSubject("Olgax Invoice email verification");
+                message.setText("Your Olgax Invoice verification code is " + otp
+                        + ". It expires in " + OTP_EXPIRY_MINUTES + " minutes.");
+                mailSender.send(message);
+                return null;
+            } catch (RuntimeException exception) {
+                logger.warn("Unable to send email verification code to {}; using development fallback",
+                        user.getEmail(), exception);
+            }
         }
 
-        return devMode && (smtpHost == null || smtpHost.isBlank()) ? otp : null;
+        return devMode ? otp : null;
     }
 }

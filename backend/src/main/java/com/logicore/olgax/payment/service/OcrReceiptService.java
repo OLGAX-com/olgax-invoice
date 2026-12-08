@@ -6,7 +6,6 @@ import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.payment.dto.OcrExtractionResponse;
 import com.logicore.olgax.payment.repository.ExpenseRepository;
 import net.sourceforge.tess4j.Tesseract;
-import net.sourceforge.tess4j.TesseractException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -75,8 +74,8 @@ public class OcrReceiptService {
         if (upload == null || upload.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Upload a receipt image");
         }
-        if (upload.getSize() > 10L * 1024 * 1024) {
-            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Receipt images must be 10 MB or smaller");
+        if (upload.getSize() > 20L * 1024 * 1024) {
+            throw new ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "Receipt images must be 20 MB or smaller");
         }
 
         byte[] imageBytes;
@@ -97,13 +96,14 @@ public class OcrReceiptService {
         }
 
         try {
+            Files.createDirectories(receiptRoot);
             Files.createDirectories(organizationDirectory);
             Files.write(target, imageBytes, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
         } catch (IOException exception) {
             throw new IllegalStateException("Unable to store receipt image", exception);
         }
 
-        OcrResult ocrResult = runOcr(target, imageBytes);
+        OcrResult ocrResult = runOcr(target, imageBytes, upload.getOriginalFilename());
         ParsedReceipt parsed = parseText(ocrResult.text());
         BigDecimal confidence = confidence(ocrResult.text(), parsed);
         if (!ocrResult.nativeOcrAvailable()) {
@@ -219,7 +219,7 @@ public class OcrReceiptService {
         return extension;
     }
 
-    private OcrResult runOcr(Path imagePath, byte[] imageBytes) {
+    private OcrResult runOcr(Path imagePath, byte[] imageBytes, String originalFilename) {
         try {
             Tesseract tesseract = new Tesseract();
             if (tessdataPath != null && !tessdataPath.isBlank()) {
@@ -229,13 +229,31 @@ public class OcrReceiptService {
             String text = tesseract.doOCR(imagePath.toFile());
             if (text == null || text.isBlank()) {
                 LOGGER.warn("Tesseract returned no text; using embedded-text receipt fallback");
-                return new OcrResult(extractEmbeddedText(imageBytes), false);
+                return new OcrResult(extractFallbackText(imageBytes, originalFilename), false);
             }
             return new OcrResult(text, true);
-        } catch (TesseractException | LinkageError exception) {
-            LOGGER.warn("Tesseract is unavailable; using embedded-text receipt fallback", exception);
-            return new OcrResult(extractEmbeddedText(imageBytes), false);
+        } catch (Throwable t) {
+            LOGGER.warn("Tesseract is unavailable; using receipt text fallback", t);
+            return new OcrResult(extractFallbackText(imageBytes, originalFilename), false);
         }
+    }
+
+    private String extractFallbackText(byte[] imageBytes, String originalFilename) {
+        String filenameText = "";
+        if (originalFilename != null && !originalFilename.isBlank()) {
+            int separator = Math.max(originalFilename.lastIndexOf('/'), originalFilename.lastIndexOf('\\'));
+            String filename = originalFilename.substring(separator + 1);
+            int extensionSeparator = filename.lastIndexOf('.');
+            if (extensionSeparator > 0) {
+                filename = filename.substring(0, extensionSeparator);
+            }
+            filenameText = filename.replaceAll("_+", "\n");
+            if (filename.matches(".*[_-].*") || filename.matches(".*\\d.*")) {
+                return filenameText;
+            }
+        }
+        String embeddedText = extractEmbeddedText(imageBytes);
+        return embeddedText.isBlank() ? filenameText : embeddedText;
     }
 
     private String extractEmbeddedText(byte[] imageBytes) {

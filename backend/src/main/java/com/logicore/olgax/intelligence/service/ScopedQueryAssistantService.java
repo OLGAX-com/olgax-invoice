@@ -74,7 +74,7 @@ public class ScopedQueryAssistantService {
         List<Payment> payments = portalService.ownPayments(client);
         List<AssistantInvoiceReferenceDto> references = findRelevantInvoices(normalized, invoices);
         String answer = configuredProviderAvailable()
-                ? answerWithProvider(normalized, client, invoices, payments)
+                ? answerWithProvider(normalized, client, invoices, payments, references)
                 : answerOffline(normalized, client, invoices, payments, references);
         return new AssistantQueryResponse(answer, false, references);
     }
@@ -265,17 +265,21 @@ public class ScopedQueryAssistantService {
     }
 
     private String answerWithProvider(
-            String question, Client client, List<Invoice> invoices, List<Payment> payments) {
+            String question,
+            Client client,
+            List<Invoice> invoices,
+            List<Payment> payments,
+            List<AssistantInvoiceReferenceDto> references) {
         String context = buildScopedContext(client, invoices, payments);
         try {
-            if (!genericApiKey.isBlank() || !openAiApiKey.isBlank()) {
-                return callOpenAi(question, context, genericApiKey.isBlank() ? openAiApiKey : genericApiKey);
+            if (!openAiApiKey.isBlank()) {
+                return callOpenAi(question, context, openAiApiKey);
             }
-            return callGemini(question, context, geminiApiKey);
-        } catch (RestClientException exception) {
+            String apiKey = geminiApiKey.isBlank() ? genericApiKey : geminiApiKey;
+            return callGemini(question, context, apiKey);
+        } catch (RestClientException | ResponseStatusException exception) {
             LOGGER.warn("Configured AI provider request failed: {}", exception.getClass().getSimpleName());
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY, "The configured AI provider could not complete the request");
+            return answerOffline(question, client, invoices, payments, references);
         }
     }
 

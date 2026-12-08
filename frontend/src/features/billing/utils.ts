@@ -1,10 +1,7 @@
-import axios from 'axios'
+import { apiErrorMessage } from '../../lib/axios'
 
 export function billingErrorMessage(error: unknown): string {
-  if (axios.isAxiosError<{ message?: string }>(error)) {
-    return error.response?.data?.message ?? error.message
-  }
-  return error instanceof Error ? error.message : 'Something went wrong. Please try again.'
+  return apiErrorMessage(error)
 }
 
 export function money(value: number | string | null | undefined, currency = 'USD'): string {
