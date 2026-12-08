@@ -97,8 +97,17 @@ public class AuthService {
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCase(email)) {
+        User existingUser = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        if (existingUser != null && existingUser.isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
+        if (existingUser != null) {
+            String devOtp = emailOtpService.issueOtp(existingUser);
+            return new RegistrationResponse(
+                    "OTP_REQUIRED",
+                    email,
+                    "A new verification code has been sent to your email address.",
+                    devOtp);
         }
         Organization organization = organizationRepository.save(Organization.create(
                 request.organizationName().trim(),

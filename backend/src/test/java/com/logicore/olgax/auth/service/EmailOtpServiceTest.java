@@ -27,7 +27,7 @@ class EmailOtpServiceTest {
 
     @Test
     void createsTenMinuteOtpAndReturnsItOnlyInDevFallback() {
-        EmailOtpService service = new EmailOtpService(mailSender, "", true);
+        EmailOtpService service = new EmailOtpService(mailSender, "", "", true);
         User user = createUser();
         LocalDateTime beforeIssue = LocalDateTime.now();
 
@@ -43,7 +43,7 @@ class EmailOtpServiceTest {
 
     @Test
     void sendsMailAndDoesNotReturnOtpWhenSmtpIsConfigured() {
-        EmailOtpService service = new EmailOtpService(mailSender, "smtp.example.test", true);
+        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "abc def", true);
         User user = createUser();
 
         String devOtp = service.issueOtp(user);
@@ -51,13 +51,15 @@ class EmailOtpServiceTest {
         assertNull(devOtp);
         var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(message.capture());
+        assertEquals("admin@example.test", message.getValue().getFrom());
         assertEquals(user.getEmail(), message.getValue().getTo()[0]);
+        assertEquals("Olgax Invoice - Your Email Verification OTP", message.getValue().getSubject());
         assertTrue(message.getValue().getText().contains(user.getOtpCode()));
     }
 
     @Test
     void doesNotReturnOtpWhenDevModeIsDisabled() {
-        EmailOtpService service = new EmailOtpService(mailSender, "", false);
+        EmailOtpService service = new EmailOtpService(mailSender, "", "", false);
 
         assertNull(service.issueOtp(createUser()));
         verifyNoInteractions(mailSender);
@@ -65,7 +67,7 @@ class EmailOtpServiceTest {
 
     @Test
     void fallsBackToDevOtpWhenSmtpDeliveryFails() {
-        EmailOtpService service = new EmailOtpService(mailSender, "smtp.example.test", true);
+        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "test-password", true);
         doThrow(new MailSendException("SMTP unavailable"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
