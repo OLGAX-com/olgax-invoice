@@ -3,6 +3,7 @@ package com.logicore.olgax.auth.entity;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UserEmailVerificationTest {
@@ -17,6 +18,7 @@ class UserEmailVerificationTest {
                 null,
                 RoleType.ADMIN);
 
+        assertEquals("admin@example.test:ADMIN", user.getUsername());
         assertFalse(user.isEnabled());
 
         user.setEmailVerified(true);

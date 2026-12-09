@@ -8,6 +8,7 @@ import { errorMessage, getDeviceFingerprint } from '../utils'
 
 export function LoginPage() {
   const { setSession } = useAuth()
+  const [role, setRole] = useState<'ADMIN' | 'STAFF' | 'CLIENT'>('ADMIN')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [challengeToken, setChallengeToken] = useState('')
@@ -18,13 +19,14 @@ export function LoginPage() {
 
   const fillDemoCredentials = (role: 'Admin' | 'Staff' | 'Client') => {
     const credentials = {
-      Admin: { email: 'admin@olgax.com', password: 'Admin@123' },
-      Staff: { email: 'staff@olgax.com', password: 'Staff@123' },
-      Client: { email: 'client@acme.com', password: 'Client@123' },
+      Admin: { email: 'admin@olgax.com', password: 'Admin@123', accountRole: 'ADMIN' as const },
+      Staff: { email: 'staff@olgax.com', password: 'Staff@123', accountRole: 'STAFF' as const },
+      Client: { email: 'client@acme.com', password: 'Client@123', accountRole: 'CLIENT' as const },
     }[role]
     localStorage.setItem('olgax-device-fingerprint', `olgax-demo-${role.toLowerCase()}`)
     setEmail(credentials.email)
     setPassword(credentials.password)
+    setRole(credentials.accountRole)
     setError('')
     setRequiresEmailVerification(false)
   }
@@ -38,6 +40,7 @@ export function LoginPage() {
       const response = await api.post<AuthResponse>('/auth/login', {
         email,
         password,
+        role,
         deviceFingerprint: getDeviceFingerprint(),
         deviceName: navigator.userAgent.slice(0, 240),
         location: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -72,6 +75,26 @@ export function LoginPage() {
           <p className="mt-1 text-sm text-muted">Sign in to your Olgax Invoice workspace.</p>
         </div>
         <form className="space-y-4" onSubmit={submit}>
+          <fieldset>
+            <legend className="mb-2 text-sm font-medium text-text">Sign in as</legend>
+            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Select account role">
+              {([
+                ['ADMIN', 'Admin'],
+                ['STAFF', 'Staff'],
+                ['CLIENT', 'Client'],
+              ] as const).map(([value, label]) => (
+                <Button
+                  key={value}
+                  type="button"
+                  variant={role === value ? 'primary' : 'secondary'}
+                  aria-pressed={role === value}
+                  onClick={() => setRole(value)}
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </fieldset>
           <div className="space-y-2 rounded-input border border-border bg-canvas p-3">
             <p className="text-xs font-semibold uppercase tracking-wide text-muted">Fill demo credentials</p>
             <div className="flex flex-wrap gap-2">
@@ -98,7 +121,7 @@ export function LoginPage() {
           <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Signing in...">Sign in</Button>
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
-          <a href="#/forgot-password" className="hover:underline">Forgot password?</a>
+          <a href={`#/forgot-password?role=${role}`} className="hover:underline">Forgot password?</a>
           <a href="#/register" className="hover:underline">Create organization</a>
         </div>
       </section>

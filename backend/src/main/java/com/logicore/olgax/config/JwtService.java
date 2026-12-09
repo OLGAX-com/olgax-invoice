@@ -78,7 +78,7 @@ public class JwtService {
         Date now = new Date();
         return Jwts.builder()
                 .setClaims(claims)
-                .setSubject(user.getEmail())
+                .setSubject(user.getUsername())
                 .setIssuedAt(now)
                 .setExpiration(new Date(now.getTime() + lifetimeMs))
                 .signWith(signingKey, SignatureAlgorithm.HS256)
@@ -87,6 +87,10 @@ public class JwtService {
 
     public String extractUsername(String token) {
         return extractClaim(token, Claims::getSubject);
+    }
+
+    public String extractEmail(String token) {
+        return extractClaim(token, claims -> claims.get("email", String.class));
     }
 
     public Long extractUserId(String token) {
@@ -115,10 +119,10 @@ public class JwtService {
         return claimsResolver.apply(parseClaims(token));
     }
 
-    public boolean isTokenValid(String token, String expectedEmail) {
+    public boolean isTokenValid(String token, String expectedIdentity) {
         try {
             Claims claims = parseClaims(token);
-            return expectedEmail.equals(claims.getSubject())
+            return expectedIdentity.equals(claims.getSubject())
                     && !"refresh".equals(claims.get("tokenType", String.class))
                     && claims.getExpiration() != null
                     && claims.getExpiration().after(new Date());

@@ -94,7 +94,7 @@ public class AuthController {
         return authService.currentUser(authentication.getName());
     }
 
-    @PutMapping("/me")
+    @PutMapping({"/me", "/profile"})
     public UserResponse updateProfile(
             Authentication authentication, @Valid @RequestBody UserProfileUpdateRequest request) {
         return authService.updateProfile(authentication.getName(), request);

@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react'
-import { Button, Callout, Feedback, Input } from '../../../components/ui'
+import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type FormEvent } from 'react'
+import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
@@ -9,7 +9,6 @@ interface OtpRequiredResponse {
   status: 'OTP_REQUIRED'
   email: string
   message: string
-  devOtp: string | null
 }
 
 type RegistrationSuccessResponse = Omit<AuthResponse, 'status'> & { status: 'SUCCESS' }
@@ -29,8 +28,8 @@ export function RegisterPage() {
     currency: 'USD',
   })
   const [otpEmail, setOtpEmail] = useState(verificationEmail)
-  const [otp, setOtp] = useState('')
-  const [devOtp, setDevOtp] = useState<string | null>(null)
+  const [otp, setOtp] = useState<string[]>(Array(6).fill(''))
+  const otpInputs = useRef<Array<HTMLInputElement | null>>([])
   const [isOtpStep, setIsOtpStep] = useState(Boolean(verificationEmail))
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
@@ -54,8 +53,7 @@ export function RegisterPage() {
         return
       }
       setOtpEmail(data.email)
-      setDevOtp(data.devOtp)
-      setOtp('')
+      setOtp(Array(6).fill(''))
       setIsOtpStep(true)
       setSuccess(data.message)
     } catch (requestError) {
@@ -73,7 +71,7 @@ export function RegisterPage() {
     try {
       const response = await api.post<AuthResponse>('/auth/verify-email-otp', {
         email: otpEmail,
-        otp,
+        otp: otp.join(''),
       })
       setSession(response.data)
       window.location.hash = '/dashboard'
@@ -92,12 +90,32 @@ export function RegisterPage() {
       const response = await api.post<OtpRequiredResponse>('/auth/resend-otp', {
         email: otpEmail,
       })
-      setDevOtp(response.data.devOtp)
       setSuccess(response.data.message)
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
       setIsResending(false)
+    }
+  }
+
+  const updateOtpDigit = (index: number, value: string) => {
+    const digit = value.replace(/\D/g, '').slice(-1)
+    const digits = [...otp]
+    digits[index] = digit
+    setOtp(digits)
+    if (digit && index < 5) otpInputs.current[index + 1]?.focus()
+  }
+
+  const pasteOtp = (event: ClipboardEvent<HTMLInputElement>) => {
+    event.preventDefault()
+    const pastedDigits = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6)
+    setOtp(Array.from({ length: 6 }, (_, index) => pastedDigits[index] ?? ''))
+    otpInputs.current[Math.min(pastedDigits.length, 5)]?.focus()
+  }
+
+  const handleOtpKeyDown = (index: number, event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Backspace' && !otp[index] && index > 0) {
+      otpInputs.current[index - 1]?.focus()
     }
   }
 
@@ -118,25 +136,42 @@ export function RegisterPage() {
 
         {isOtpStep ? (
           <form className="space-y-4" onSubmit={verifyOtp}>
-            <Input
-              label="6-digit verification code"
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              pattern="[0-9]{6}"
-              maxLength={6}
-              required
-              value={otp}
-              onChange={(event) => setOtp(event.target.value.replace(/\D/g, '').slice(0, 6))}
-            />
+            <div>
+              <p className="mb-2 text-sm font-medium text-text">6-digit verification code</p>
+              <div className="flex gap-0 overflow-x-auto pb-1 sm:gap-2" role="group" aria-label="6-digit verification code">
+                {Array.from({ length: 6 }, (_, index) => (
+                  <div key={index} className="w-12 shrink-0">
+                    <Input
+                      ref={(element) => { otpInputs.current[index] = element }}
+                      label={`Verification code digit ${index + 1}`}
+                      labelClassName="sr-only"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                      pattern="[0-9]"
+                      maxLength={1}
+                      required
+                      autoFocus={index === 0}
+                      value={otp[index]}
+                      style={{ width: 48, height: 48 }}
+                      className="p-0 text-center text-lg font-semibold"
+                      onChange={(event) => updateOtpDigit(index, event.target.value)}
+                      onKeyDown={(event) => handleOtpKeyDown(index, event)}
+                      onPaste={pasteOtp}
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
             {error && <Feedback type="error" message={error} />}
             {success && <Feedback type="success" message={success} />}
-            {devOtp && (
-              <Callout variant="info" title="Development verification code">
-                Use this OTP to verify your email: <strong>{devOtp}</strong>
-              </Callout>
-            )}
-            <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Verifying code...">
+            <Button
+              type="submit"
+              className="w-full"
+              isLoading={isLoading}
+              disabled={otp.some((digit) => !digit)}
+              loadingText="Verifying code..."
+            >
               Verify &amp; Activate Account
             </Button>
             <Button
@@ -157,7 +192,6 @@ export function RegisterPage() {
                 setIsOtpStep(false)
                 setError('')
                 setSuccess('')
-                setDevOtp(null)
               }}
             >
               Back to registration

@@ -97,17 +97,16 @@ public class AuthService {
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
-        User existingUser = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        User existingUser = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN).orElse(null);
         if (existingUser != null && existingUser.isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
         if (existingUser != null) {
-            String devOtp = emailOtpService.issueOtp(existingUser);
+            emailOtpService.issueOtp(existingUser);
             return new RegistrationResponse(
                     "OTP_REQUIRED",
                     email,
-                    "A new verification code has been sent to your email address.",
-                    devOtp);
+                    "A new verification code has been sent to your email address.");
         }
         Organization organization = organizationRepository.save(Organization.create(
                 request.organizationName().trim(),
@@ -122,21 +121,20 @@ public class AuthService {
                 normalize(request.phone()),
                 RoleType.ADMIN));
         user.setEmailVerified(false);
-        String devOtp = emailOtpService.issueOtp(user);
+        emailOtpService.issueOtp(user);
         auditLogService.record(
                 "REGISTER", user, "Organization", organization.getId().toString(),
                 null, null, null, "SUCCESS");
         return new RegistrationResponse(
                 "OTP_REQUIRED",
                 email,
-                "A verification code has been sent to your email address.",
-                devOtp);
+                "A verification code has been sent to your email address.");
     }
 
     @Transactional
     public AuthResponse verifyEmailOtp(VerifyEmailOtpRequest request) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(email)
+        User user = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.BAD_REQUEST, "Verification code is invalid or expired"));
         LocalDateTime now = LocalDateTime.now();
@@ -161,7 +159,7 @@ public class AuthService {
     @Transactional
     public RegistrationResponse resendOtp(ResendOtpRequest request) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(email)
+        User user = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND, "No account exists with this email address"));
         if (user.isEmailVerified()) {
@@ -169,18 +167,17 @@ public class AuthService {
                     HttpStatus.BAD_REQUEST, "This email address has already been verified");
         }
 
-        String devOtp = emailOtpService.issueOtp(user);
+        emailOtpService.issueOtp(user);
         return new RegistrationResponse(
                 "OTP_REQUIRED",
                 email,
-                "A new verification code has been sent to your email address.",
-                devOtp);
+                "A new verification code has been sent to your email address.");
     }
 
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(email).orElse(null);
+        User user = userRepository.findByEmailIgnoreCaseAndRole(email, request.role()).orElse(null);
         boolean passwordMatches = user == null
                 ? passwordEncoder.matches(request.password(), dummyPasswordHash)
                 : passwordEncoder.matches(request.password(), user.getPassword());
@@ -270,7 +267,7 @@ public class AuthService {
         attempt.setVerificationResult(LoginAttempt.VerificationResult.PASSED);
         attempt.setOutcome("SUCCESS");
         LoginRequest deviceDetails = new LoginRequest(
-                user.getEmail(), "unused-password-value", challenge.deviceFingerprint(),
+                user.getEmail(), "unused-password-value", user.getRole(), challenge.deviceFingerprint(),
                 challenge.deviceName(), challenge.location());
         TrustedDevice trustedDevice = trustedDeviceRepository
                 .findByUserIdAndDeviceFingerprint(user.getId(), challenge.deviceFingerprint())
@@ -289,7 +286,8 @@ public class AuthService {
     @Transactional
     public void requestPasswordReset(PasswordResetRequest request) {
         require(request.email(), "Email is required");
-        userRepository.findByEmailIgnoreCase(request.email().trim())
+        require(request.role() == null ? null : request.role().name(), "Account role is required");
+        userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
                 .ifPresent(user -> {
                     byte[] tokenBytes = new byte[32];
                     secureRandom.nextBytes(tokenBytes);
@@ -308,9 +306,10 @@ public class AuthService {
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
+        require(request.role() == null ? null : request.role().name(), "Account role is required");
         require(request.token(), "Reset token is required");
         require(request.newPassword(), "New password is required");
-        User user = userRepository.findByEmailIgnoreCase(request.email().trim())
+        User user = userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reset request is invalid or expired"));
         if (user.getResetTokenHash() == null
                 || user.getResetTokenExpiry() == null

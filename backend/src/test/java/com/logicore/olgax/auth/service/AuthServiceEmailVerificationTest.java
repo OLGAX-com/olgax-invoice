@@ -53,14 +53,16 @@ class AuthServiceEmailVerificationTest {
                 "encoded-password",
                 null,
                 RoleType.ADMIN);
-        when(userRepository.findByEmailIgnoreCase(user.getEmail())).thenReturn(Optional.of(user));
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.ADMIN))
+                .thenReturn(Optional.of(user));
         when(passwordEncoder.matches("correct-password", "encoded-password")).thenReturn(true);
 
         ResponseStatusException exception = assertThrows(
                 ResponseStatusException.class,
                 () -> service.login(
                         new LoginRequest(
-                                user.getEmail(), "correct-password", "device-fingerprint", null, null),
+                                user.getEmail(), "correct-password", RoleType.ADMIN,
+                                "device-fingerprint", null, null),
                         "192.0.2.10"));
 
         assertEquals(

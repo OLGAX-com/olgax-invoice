@@ -70,8 +70,9 @@ public class OrganizationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invited users must be MANAGER or STAFF");
         }
         String invitedEmail = request.email().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCase(invitedEmail)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        if (userRepository.existsByEmailIgnoreCaseAndRole(invitedEmail, request.role())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "An account with this email and role already exists");
         }
         User invited = userRepository.save(User.create(
                 actor.getOrganization(),
@@ -98,6 +99,11 @@ public class OrganizationService {
                         userId, actor.getOrganization().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
         RoleType oldRole = target.getRole();
+        if (oldRole != request.role()
+                && userRepository.existsByEmailIgnoreCaseAndRole(target.getEmail(), request.role())) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "An account with this email and role already exists");
+        }
         target.setRole(request.role());
         auditLogService.record(
                 "ROLE_CHANGED", actor, "User", target.getId().toString(),

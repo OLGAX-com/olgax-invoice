@@ -19,36 +19,36 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class EmailOtpServiceTest {
 
     private final JavaMailSender mailSender = mock(JavaMailSender.class);
 
     @Test
-    void createsTenMinuteOtpAndReturnsItOnlyInDevFallback() {
-        EmailOtpService service = new EmailOtpService(mailSender, "", "", true);
+    void requiresGmailSmtpCredentialsInsteadOfReturningAnOtp() {
+        EmailOtpService service = new EmailOtpService(mailSender, "", "");
         User user = createUser();
-        LocalDateTime beforeIssue = LocalDateTime.now();
 
-        String devOtp = service.issueOtp(user);
+        assertThrows(IllegalStateException.class, () -> service.issueOtp(user));
 
-        assertNotNull(devOtp);
-        assertTrue(devOtp.matches("\\d{6}"));
-        assertEquals(devOtp, user.getOtpCode());
-        assertFalse(user.getOtpExpiry().isBefore(beforeIssue.plusMinutes(10)));
-        assertFalse(user.getOtpExpiry().isAfter(LocalDateTime.now().plusMinutes(10)));
-        verifyNoInteractions(mailSender);
+        assertNull(user.getOtpCode());
+        assertNull(user.getOtpExpiry());
+        verify(mailSender, org.mockito.Mockito.never()).send(any(SimpleMailMessage.class));
     }
 
     @Test
-    void sendsMailAndDoesNotReturnOtpWhenSmtpIsConfigured() {
-        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "abc def", true);
+    void sendsMailUsingConfiguredGmailSmtpAndStoresAnExpiringOtp() {
+        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "abc def");
         User user = createUser();
+        LocalDateTime beforeIssue = LocalDateTime.now();
 
-        String devOtp = service.issueOtp(user);
+        service.issueOtp(user);
 
-        assertNull(devOtp);
+        assertNotNull(user.getOtpCode());
+        assertTrue(user.getOtpCode().matches("\\d{6}"));
+        assertFalse(user.getOtpExpiry().isBefore(beforeIssue.plusMinutes(10)));
+        assertFalse(user.getOtpExpiry().isAfter(LocalDateTime.now().plusMinutes(10)));
         var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
         verify(mailSender).send(message.capture());
         assertEquals("admin@example.test", message.getValue().getFrom());
@@ -58,23 +58,16 @@ class EmailOtpServiceTest {
     }
 
     @Test
-    void doesNotReturnOtpWhenDevModeIsDisabled() {
-        EmailOtpService service = new EmailOtpService(mailSender, "", "", false);
-
-        assertNull(service.issueOtp(createUser()));
-        verifyNoInteractions(mailSender);
-    }
-
-    @Test
-    void fallsBackToDevOtpWhenSmtpDeliveryFails() {
-        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "test-password", true);
+    void doesNotStoreOrExposeOtpWhenSmtpDeliveryFails() {
+        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "test-password");
         doThrow(new MailSendException("SMTP unavailable"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
+        User user = createUser();
 
-        String devOtp = service.issueOtp(createUser());
+        assertThrows(MailSendException.class, () -> service.issueOtp(user));
 
-        assertNotNull(devOtp);
-        assertTrue(devOtp.matches("\\d{6}"));
+        assertNull(user.getOtpCode());
+        assertNull(user.getOtpExpiry());
     }
 
     private static User createUser() {

@@ -59,9 +59,8 @@ class AuthServiceRegistrationTest {
                 "encoded-password",
                 null,
                 RoleType.ADMIN);
-        when(userRepository.findByEmailIgnoreCase(unverifiedUser.getEmail()))
+        when(userRepository.findByEmailIgnoreCaseAndRole(unverifiedUser.getEmail(), RoleType.ADMIN))
                 .thenReturn(Optional.of(unverifiedUser));
-        when(emailOtpService.issueOtp(unverifiedUser)).thenReturn("123456");
     }
 
     @Test
@@ -71,7 +70,9 @@ class AuthServiceRegistrationTest {
 
         assertEquals("OTP_REQUIRED", response.status());
         assertEquals(unverifiedUser.getEmail(), response.email());
-        assertEquals("123456", response.devOtp());
+        assertEquals(
+                "A new verification code has been sent to your email address.",
+                response.message());
         verify(emailOtpService).issueOtp(unverifiedUser);
     }
 
@@ -81,7 +82,9 @@ class AuthServiceRegistrationTest {
 
         assertEquals("OTP_REQUIRED", response.status());
         assertEquals(unverifiedUser.getEmail(), response.email());
-        assertEquals("123456", response.devOtp());
+        assertEquals(
+                "A new verification code has been sent to your email address.",
+                response.message());
         verify(emailOtpService).issueOtp(unverifiedUser);
     }
 }

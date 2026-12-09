@@ -38,12 +38,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
             String token = authorization.substring(7).trim();
             try {
-                String email = jwtService.extractUsername(token);
+                String subject = jwtService.extractUsername(token);
+                String email = jwtService.extractEmail(token);
                 String role = jwtService.extractRole(token);
-                if (email != null && role != null && jwtService.isTokenValid(token, email)) {
+                if (subject != null && email != null && role != null
+                        && jwtService.isTokenValid(token, subject)) {
+                    String identity = email + ":" + role;
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
-                                    email,
+                                    identity,
                                     null,
                                     List.of(new SimpleGrantedAuthority("ROLE_" + role)));
                     authentication.setDetails(request.getRemoteAddr());

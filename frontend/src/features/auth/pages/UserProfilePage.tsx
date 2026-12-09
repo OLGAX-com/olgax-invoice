@@ -30,7 +30,7 @@ export function UserProfilePage() {
     setMessage('')
     setIsLoading(true)
     try {
-      const { data } = await api.put<AuthUser>('/auth/me', profile)
+      const { data } = await api.put<AuthUser>('/auth/profile', profile)
       updateUser(data)
       setMessage('Your profile has been updated.')
     } catch (requestError) {

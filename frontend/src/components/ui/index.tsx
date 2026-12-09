@@ -42,28 +42,31 @@ export const Button: React.FC<ButtonProps> = ({
 // 2. INPUT
 interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   label: string;
+  labelClassName?: string;
   helperText?: string;
   error?: string;
 }
 
-export const Input: React.FC<InputProps> = ({
+export const Input = React.forwardRef<HTMLInputElement, InputProps>(({
   label,
+  labelClassName = '',
   helperText,
   error,
   disabled,
   className = '',
   ...props
-}) => {
+}, ref) => {
   const id = useId();
   const helperId = `${id}-helper`;
   const errorId = `${id}-error`;
 
   return (
     <div className="flex flex-col gap-1.5 w-full">
-      <label htmlFor={id} className="text-sm font-medium text-text">
+      <label htmlFor={id} className={`text-sm font-medium text-text ${labelClassName}`}>
         {label}
       </label>
       <input
+        ref={ref}
         id={id}
         disabled={disabled}
         aria-invalid={!!error}
@@ -88,7 +91,8 @@ export const Input: React.FC<InputProps> = ({
       ) : null}
     </div>
   );
-};
+});
+Input.displayName = 'Input';
 
 // 3. BADGE
 interface BadgeProps {

@@ -9,9 +9,39 @@ import java.util.Optional;
 import java.util.Collection;
 
 public interface UserRepository extends JpaRepository<User, Long> {
-    Optional<User> findByEmailIgnoreCase(String email);
+    Optional<User> findByEmailIgnoreCaseAndRole(String email, RoleType role);
+
+    List<User> findAllByEmailIgnoreCase(String email);
+
+    default Optional<User> findByEmailIgnoreCase(String emailOrIdentity) {
+        if (emailOrIdentity == null) {
+            return Optional.empty();
+        }
+        int separator = emailOrIdentity.lastIndexOf(':');
+        if (separator > 0) {
+            try {
+                RoleType role = RoleType.valueOf(emailOrIdentity.substring(separator + 1).toUpperCase());
+                return findByEmailIgnoreCaseAndRole(emailOrIdentity.substring(0, separator), role);
+            } catch (IllegalArgumentException ignored) {
+                // Treat non-role-qualified values as ordinary email addresses.
+            }
+        }
+        return findAllByEmailIgnoreCase(emailOrIdentity).stream()
+                .min((left, right) -> Integer.compare(rolePriority(left.getRole()), rolePriority(right.getRole())));
+    }
+
+    private static int rolePriority(RoleType role) {
+        return switch (role) {
+            case ADMIN -> 0;
+            case STAFF -> 1;
+            case MANAGER -> 2;
+            case CLIENT -> 3;
+        };
+    }
 
     boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByEmailIgnoreCaseAndRole(String email, RoleType role);
 
     Optional<User> findByIdAndOrganizationId(Long id, Long organizationId);
 

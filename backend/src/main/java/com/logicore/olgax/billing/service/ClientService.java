@@ -141,8 +141,9 @@ public class ClientService {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "An email and 12-character portal password are required for portal access");
         }
-        if (userRepository.existsByEmailIgnoreCase(client.getEmail())) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A user account already uses this email");
+        if (userRepository.existsByEmailIgnoreCaseAndRole(client.getEmail(), RoleType.CLIENT)) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "A client portal account already uses this email");
         }
         User portalUser = User.create(
                 actor.getOrganization(),
@@ -160,10 +161,10 @@ public class ClientService {
         if (email == null || email.isBlank()) {
             return;
         }
-        User matchingUser = userRepository.findByEmailIgnoreCase(email.trim()).orElse(null);
+        User matchingUser = userRepository.findByEmailIgnoreCaseAndRole(email.trim(), RoleType.CLIENT).orElse(null);
         if (matchingUser != null && (currentPortalUser == null
                 || !matchingUser.getId().equals(currentPortalUser.getId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A user account already uses this email");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A client portal account already uses this email");
         }
         if (clientRepository.existsByEmailIgnoreCaseAndOrganizationId(
                 email.trim(), actor.getOrganization().getId())) {
