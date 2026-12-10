@@ -13,6 +13,7 @@ import java.time.LocalDateTime;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -68,6 +69,27 @@ class EmailOtpServiceTest {
 
         assertNull(user.getOtpCode());
         assertNull(user.getOtpExpiry());
+    }
+
+    @Test
+    void issuesHashedPasswordResetOtpWithTenMinuteExpiry() {
+        EmailOtpService service = new EmailOtpService(mailSender, "admin@example.test", "test-password");
+        User user = createUser();
+        LocalDateTime beforeIssue = LocalDateTime.now();
+
+        service.issuePasswordResetOtp(user);
+
+        var message = org.mockito.ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender).send(message.capture());
+        String text = message.getValue().getText();
+        String otp = text.replaceAll("(?s).* is ([0-9]{6})\\. It expires.*", "$1");
+        assertTrue(otp.matches("\\d{6}"));
+        assertNotEquals(otp, user.getResetTokenHash());
+        assertTrue(service.matchesPasswordResetOtp(user, otp));
+        assertFalse(service.matchesPasswordResetOtp(user, "000000"));
+        assertFalse(user.getResetTokenExpiry().isBefore(beforeIssue.plusMinutes(10)));
+        assertFalse(user.getResetTokenExpiry().isAfter(LocalDateTime.now().plusMinutes(10)));
+        assertEquals("Olgax Invoice - Your Password Reset OTP", message.getValue().getSubject());
     }
 
     private static User createUser() {

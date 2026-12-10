@@ -61,14 +61,23 @@ public class AuthController {
     }
 
     @PostMapping("/forgot-password")
-    public ResponseEntity<Map<String, String>> forgotPassword(@RequestBody PasswordResetRequest request) {
+    public ResponseEntity<Map<String, String>> forgotPassword(@Valid @RequestBody PasswordResetRequest request) {
         authService.requestPasswordReset(request);
         return ResponseEntity.ok(Map.of(
                 "message", "If the account exists, password reset instructions have been sent."));
     }
 
+    @PostMapping("/verify-reset-otp")
+    public ResponseEntity<Map<String, Object>> verifyResetOtp(
+            @Valid @RequestBody PasswordResetRequest request) {
+        authService.verifyPasswordResetOtp(request);
+        return ResponseEntity.ok(Map.of(
+                "valid", true,
+                "message", "OTP verified. You may now set a new password."));
+    }
+
     @PostMapping("/reset-password")
-    public ResponseEntity<Map<String, String>> resetPassword(@RequestBody PasswordResetRequest request) {
+    public ResponseEntity<Map<String, String>> resetPassword(@Valid @RequestBody PasswordResetRequest request) {
         authService.resetPassword(request);
         return ResponseEntity.ok(Map.of("message", "Your password has been updated."));
     }

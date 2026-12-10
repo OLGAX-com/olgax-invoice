@@ -14,7 +14,6 @@ import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
@@ -49,9 +48,7 @@ class AuthServiceRegistrationTest {
                 mock(RiskScoringService.class),
                 mock(FaceRecognitionService.class),
                 mock(AuditLogService.class),
-                emailOtpService,
-                mock(JavaMailSender.class),
-                "http://localhost:5173");
+                emailOtpService);
         unverifiedUser = User.create(
                 Organization.create("Olgax", "admin@example.test", null, "USD"),
                 "Administrator",

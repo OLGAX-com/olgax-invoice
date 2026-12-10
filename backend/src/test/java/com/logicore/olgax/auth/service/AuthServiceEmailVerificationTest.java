@@ -11,7 +11,6 @@ import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.Test;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -43,9 +42,7 @@ class AuthServiceEmailVerificationTest {
                 mock(RiskScoringService.class),
                 mock(FaceRecognitionService.class),
                 mock(AuditLogService.class),
-                mock(EmailOtpService.class),
-                mock(JavaMailSender.class),
-                "http://localhost:5173");
+                mock(EmailOtpService.class));
         User user = User.create(
                 Organization.create("Olgax", "admin@example.test", null, "USD"),
                 "Administrator",

@@ -24,21 +24,14 @@ import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.config.JwtService;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.SecureRandom;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,10 +51,7 @@ public class AuthService {
     private final FaceRecognitionService faceRecognitionService;
     private final AuditLogService auditLogService;
     private final EmailOtpService emailOtpService;
-    private final JavaMailSender mailSender;
-    private final String frontendUrl;
     private final String dummyPasswordHash;
-    private final SecureRandom secureRandom = new SecureRandom();
     private final Map<String, Challenge> challenges = new ConcurrentHashMap<>();
 
     public AuthService(
@@ -75,9 +65,7 @@ public class AuthService {
             RiskScoringService riskScoringService,
             FaceRecognitionService faceRecognitionService,
             AuditLogService auditLogService,
-            EmailOtpService emailOtpService,
-            JavaMailSender mailSender,
-            @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
+            EmailOtpService emailOtpService) {
         this.organizationRepository = organizationRepository;
         this.clientRepository = clientRepository;
         this.userRepository = userRepository;
@@ -89,8 +77,6 @@ public class AuthService {
         this.faceRecognitionService = faceRecognitionService;
         this.auditLogService = auditLogService;
         this.emailOtpService = emailOtpService;
-        this.mailSender = mailSender;
-        this.frontendUrl = frontendUrl;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -288,40 +274,36 @@ public class AuthService {
         require(request.email(), "Email is required");
         require(request.role() == null ? null : request.role().name(), "Account role is required");
         userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
-                .ifPresent(user -> {
-                    byte[] tokenBytes = new byte[32];
-                    secureRandom.nextBytes(tokenBytes);
-                    String token = HexFormat.of().formatHex(tokenBytes);
-                    user.setResetTokenHash(hash(token));
-                    user.setResetTokenExpiry(LocalDateTime.now().plusMinutes(30));
-                    SimpleMailMessage message = new SimpleMailMessage();
-                    message.setTo(user.getEmail());
-                    message.setSubject("Olgax Invoice password reset");
-                    message.setText("Use this one-time password reset token within 30 minutes:\n\n"
-                            + token + "\n\nReset your password at " + frontendUrl + "/#/forgot-password");
-                    mailSender.send(message);
-                });
+                .ifPresent(emailOtpService::issuePasswordResetOtp);
+    }
+
+    @Transactional(readOnly = true)
+    public void verifyPasswordResetOtp(PasswordResetRequest request) {
+        require(request.email(), "Email is required");
+        require(request.role() == null ? null : request.role().name(), "Account role is required");
+        require(request.otp(), "Verification code is required");
+        User user = findPasswordResetUser(request);
+        if (!isPasswordResetOtpValid(user, request.otp())) {
+            throw invalidPasswordResetRequest();
+        }
     }
 
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
         require(request.role() == null ? null : request.role().name(), "Account role is required");
-        require(request.token(), "Reset token is required");
+        require(request.otp(), "Verification code is required");
         require(request.newPassword(), "New password is required");
-        User user = userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reset request is invalid or expired"));
-        if (user.getResetTokenHash() == null
-                || user.getResetTokenExpiry() == null
-                || user.getResetTokenExpiry().isBefore(LocalDateTime.now())
-                || !MessageDigest.isEqual(
-                        user.getResetTokenHash().getBytes(StandardCharsets.UTF_8),
-                        hash(request.token()).getBytes(StandardCharsets.UTF_8))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reset request is invalid or expired");
+        User user = findPasswordResetUser(request);
+        if (!isPasswordResetOtpValid(user, request.otp())) {
+            throw invalidPasswordResetRequest();
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
         user.setResetTokenHash(null);
         user.setResetTokenExpiry(null);
+        auditLogService.record(
+                "PASSWORD_RESET", user, "User", user.getId().toString(),
+                null, null, null, "PASSED");
     }
 
     @Transactional
@@ -388,13 +370,19 @@ public class AuthService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (java.security.NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is required to hash reset tokens", exception);
-        }
+    private User findPasswordResetUser(PasswordResetRequest request) {
+        return userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
+                .orElseThrow(this::invalidPasswordResetRequest);
+    }
+
+    private boolean isPasswordResetOtpValid(User user, String otp) {
+        return user.getResetTokenExpiry() != null
+                && user.getResetTokenExpiry().isAfter(LocalDateTime.now())
+                && emailOtpService.matchesPasswordResetOtp(user, otp);
+    }
+
+    private ResponseStatusException invalidPasswordResetRequest() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, "Reset request is invalid or expired");
     }
 
     private void require(String value, String message) {

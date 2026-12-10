@@ -136,9 +136,9 @@ export function RegisterPage() {
 
         {isOtpStep ? (
           <form className="space-y-4" onSubmit={verifyOtp}>
-            <div>
-              <p className="mb-2 text-sm font-medium text-text">6-digit verification code</p>
-              <div className="flex gap-0 overflow-x-auto pb-1 sm:gap-2" role="group" aria-label="6-digit verification code">
+            <div className="flex flex-col items-center">
+              <p className="mb-2 text-center text-sm font-medium text-text">6-digit verification code</p>
+              <div className="flex justify-center gap-2.5 sm:gap-3 w-full" role="group" aria-label="6-digit verification code">
                 {Array.from({ length: 6 }, (_, index) => (
                   <div key={index} className="w-12 shrink-0">
                     <Input
