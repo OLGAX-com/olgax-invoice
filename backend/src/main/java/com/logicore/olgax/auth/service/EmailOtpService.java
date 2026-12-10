@@ -6,17 +6,13 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
-import java.util.HexFormat;
 
 @Service
 public class EmailOtpService {
 
-    private static final int OTP_EXPIRY_MINUTES = 10;
+    static final int OTP_EXPIRY_MINUTES = 10;
 
     private final JavaMailSender mailSender;
     private final String mailUsername;
@@ -34,34 +30,19 @@ public class EmailOtpService {
 
     public void issueOtp(User user) {
         String otp = generateOtp();
-        sendOtp(user, otp, "Olgax Invoice - Your Email Verification OTP",
-                "email verification code");
+        sendOtpEmail(user.getEmail(), otp);
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
     }
 
-    public void issuePasswordResetOtp(User user) {
-        String otp = generateOtp();
-        sendOtp(user, otp, "Olgax Invoice - Your Password Reset OTP",
-                "password reset verification code");
-        user.setResetTokenHash(hash(otp));
-        user.setResetTokenExpiry(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
-    }
-
-    public boolean matchesPasswordResetOtp(User user, String otp) {
-        if (user.getResetTokenHash() == null || otp == null) {
-            return false;
-        }
-        return MessageDigest.isEqual(
-                user.getResetTokenHash().getBytes(StandardCharsets.UTF_8),
-                hash(otp).getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String generateOtp() {
+    public String generateOtp() {
         return Integer.toString(secureRandom.nextInt(100_000, 1_000_000));
     }
 
-    private void sendOtp(User user, String otp, String subject, String purpose) {
+    public void sendOtpEmail(String email, String otp) {
+        if (otp == null || !otp.matches("[0-9]{6}")) {
+            throw new IllegalArgumentException("A six-digit numeric verification code is required");
+        }
         String username = mailUsername == null ? "" : mailUsername.trim();
         String password = mailPassword == null ? "" : mailPassword.trim().replaceAll("\\s+", "");
         if (username.isBlank() || password.isBlank()) {
@@ -69,19 +50,10 @@ public class EmailOtpService {
         }
         SimpleMailMessage message = new SimpleMailMessage();
         message.setFrom(username);
-        message.setTo(user.getEmail());
-        message.setSubject(subject);
-        message.setText("Your Olgax Invoice " + purpose + " is " + otp
+        message.setTo(email);
+        message.setSubject("Olgax Invoice - Your Verification OTP");
+        message.setText("Your Olgax Invoice verification code is " + otp
                 + ". It expires in " + OTP_EXPIRY_MINUTES + " minutes.");
         mailSender.send(message);
-    }
-
-    private String hash(String value) {
-        try {
-            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
-                    .digest(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (NoSuchAlgorithmException exception) {
-            throw new IllegalStateException("SHA-256 is required to hash reset codes", exception);
-        }
     }
 }

@@ -32,6 +32,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -87,6 +88,11 @@ public class AuthService {
         if (existingUser != null && existingUser.isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
+        if (existingUser == null
+                && (userRepository.existsByEmailIgnoreCaseAndRole(email, RoleType.STAFF)
+                || userRepository.existsByEmailIgnoreCaseAndRole(email, RoleType.CLIENT))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        }
         if (existingUser != null) {
             emailOtpService.issueOtp(existingUser);
             return new RegistrationResponse(
@@ -99,14 +105,38 @@ public class AuthService {
                 email,
                 normalize(request.phone()),
                 normalize(request.currency())));
+        String passwordHash = passwordEncoder.encode(request.password());
         User user = userRepository.save(User.create(
                 organization,
                 request.fullName().trim(),
                 email,
-                passwordEncoder.encode(request.password()),
+                passwordHash,
                 normalize(request.phone()),
                 RoleType.ADMIN));
         user.setEmailVerified(false);
+        userRepository.save(User.create(
+                organization,
+                request.fullName().trim() + " (Staff)",
+                email,
+                passwordHash,
+                normalize(request.phone()),
+                RoleType.STAFF));
+        User clientUser = userRepository.save(User.create(
+                organization,
+                request.fullName().trim() + " (Client)",
+                email,
+                passwordHash,
+                normalize(request.phone()),
+                RoleType.CLIENT));
+        Client portalClient = Client.create(
+                organization,
+                request.fullName().trim(),
+                email,
+                normalize(request.phone()),
+                null,
+                null);
+        portalClient.setPortalUser(clientUser);
+        clientRepository.save(portalClient);
         emailOtpService.issueOtp(user);
         auditLogService.record(
                 "REGISTER", user, "Organization", organization.getId().toString(),
@@ -133,9 +163,17 @@ public class AuthService {
                     HttpStatus.BAD_REQUEST, "Verification code is invalid or expired");
         }
 
-        user.setEmailVerified(true);
-        user.setOtpCode(null);
-        user.setOtpExpiry(null);
+        List<User> roleAccounts = userRepository.findAllByEmailIgnoreCase(email).stream()
+                .filter(account -> account.getRole() == RoleType.ADMIN
+                        || account.getRole() == RoleType.STAFF
+                        || account.getRole() == RoleType.CLIENT)
+                .toList();
+        roleAccounts.forEach(account -> {
+            account.setEmailVerified(true);
+            account.setOtpCode(null);
+            account.setOtpExpiry(null);
+        });
+        userRepository.saveAll(roleAccounts);
         auditLogService.record(
                 "EMAIL_VERIFIED", user, "User", user.getId().toString(),
                 null, null, null, "SUCCESS");
@@ -270,11 +308,19 @@ public class AuthService {
     }
 
     @Transactional
-    public void requestPasswordReset(PasswordResetRequest request) {
+    public void forgotPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
         require(request.role() == null ? null : request.role().name(), "Account role is required");
         userRepository.findByEmailIgnoreCaseAndRole(request.email().trim(), request.role())
-                .ifPresent(emailOtpService::issuePasswordResetOtp);
+                .ifPresent(user -> {
+                    String otp = emailOtpService.generateOtp();
+                    emailOtpService.sendOtpEmail(user.getEmail(), otp);
+                    user.setOtpCode(otp);
+                    user.setOtpExpiry(LocalDateTime.now().plusMinutes(EmailOtpService.OTP_EXPIRY_MINUTES));
+                    user.setResetTokenHash(null);
+                    user.setResetTokenExpiry(null);
+                    userRepository.save(user);
+                });
     }
 
     @Transactional(readOnly = true)
@@ -299,6 +345,8 @@ public class AuthService {
             throw invalidPasswordResetRequest();
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setOtpCode(null);
+        user.setOtpExpiry(null);
         user.setResetTokenHash(null);
         user.setResetTokenExpiry(null);
         auditLogService.record(
@@ -376,9 +424,10 @@ public class AuthService {
     }
 
     private boolean isPasswordResetOtpValid(User user, String otp) {
-        return user.getResetTokenExpiry() != null
-                && user.getResetTokenExpiry().isAfter(LocalDateTime.now())
-                && emailOtpService.matchesPasswordResetOtp(user, otp);
+        return user.getOtpCode() != null
+                && user.getOtpExpiry() != null
+                && user.getOtpExpiry().isAfter(LocalDateTime.now())
+                && user.getOtpCode().equals(otp);
     }
 
     private ResponseStatusException invalidPasswordResetRequest() {

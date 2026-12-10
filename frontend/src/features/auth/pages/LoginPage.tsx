@@ -56,7 +56,7 @@ export function LoginPage() {
     <main className="min-h-screen bg-canvas flex items-center justify-center p-5">
       <section className="w-full max-w-md rounded-card border border-border bg-surface p-8 shadow-sm">
         <div className="mb-7">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-input bg-primary font-bold text-white">O</div>
+          <img src="/olgax-logo.png" alt="Olgax Logo" className="mb-4 h-8 w-8 object-contain rounded-input" />
           <h1 className="text-2xl font-bold text-text">Welcome back</h1>
           <p className="mt-1 text-sm text-muted">Sign in to your Olgax Invoice workspace.</p>
         </div>

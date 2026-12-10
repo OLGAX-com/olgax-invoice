@@ -47,7 +47,7 @@ public class User implements UserDetails {
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
 
-    @Column(nullable = false, length = 200)
+    @Column(nullable = false, length = 210)
     private String fullName;
 
     @Column(nullable = false, length = 255)

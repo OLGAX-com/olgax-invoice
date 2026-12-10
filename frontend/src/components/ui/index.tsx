@@ -281,9 +281,7 @@ export const NavItem: React.FC<NavItemProps> = ({ icon, label, active, onClick }
 // 11. LOGO
 export const Logo: React.FC = () => (
   <div className="flex items-center gap-2.5 px-2">
-    <div className="w-8 h-8 rounded-input bg-link flex items-center justify-center font-bold text-white text-base">
-      O
-    </div>
+    <img src="/olgax-logo.png" alt="Olgax Logo" className="w-8 h-8 object-contain rounded-input" />
     <div className="flex flex-col">
       <span className="text-white font-bold text-base leading-none tracking-tight">OLGAX</span>
       <span className="text-white/60 text-[11px] font-medium tracking-wider uppercase mt-0.5">Invoice</span>

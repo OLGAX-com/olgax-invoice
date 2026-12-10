@@ -123,7 +123,7 @@ export function RegisterPage() {
     <main className="min-h-screen bg-canvas flex items-center justify-center p-5">
       <section className="w-full max-w-xl rounded-card border border-border bg-surface p-8 shadow-sm">
         <div className="mb-6">
-          <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-input bg-primary font-bold text-white">O</div>
+          <img src="/olgax-logo.png" alt="Olgax Logo" className="mb-4 h-8 w-8 object-contain rounded-input" />
           <h1 className="text-2xl font-bold text-text">
             {isOtpStep ? 'Verify your email address' : 'Create your organization'}
           </h1>
