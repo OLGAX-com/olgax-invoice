@@ -11,6 +11,7 @@ import com.logicore.olgax.auth.repository.OrganizationRepository;
 import com.logicore.olgax.auth.repository.TrustedDeviceRepository;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.repository.ClientRepository;
+import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -26,7 +27,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class AuthServicePasswordResetTest {
@@ -70,13 +73,46 @@ class AuthServicePasswordResetTest {
         user.setEmailVerified(true);
 
         authService.forgotPassword(new PasswordResetRequest(
-                user.getEmail(), RoleType.ADMIN, null, null));
+                "  " + user.getEmail().toUpperCase() + "  ", null, null, null));
 
-        verify(emailOtpService).sendOtpEmail(user.getEmail(), "123456");
-        verify(userRepository).save(user);
+        var ordered = inOrder(userRepository, emailOtpService);
+        ordered.verify(userRepository).saveAndFlush(user);
+        ordered.verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
         assertEquals("123456", user.getOtpCode());
         assertTrue(user.getOtpExpiry().isAfter(beforeRequest.plusMinutes(9)));
         assertTrue(user.getOtpExpiry().isBefore(LocalDateTime.now().plusMinutes(11)));
+    }
+
+    @Test
+    void passwordResetEmailUsesTheSelectedRoleLabel() {
+        when(emailOtpService.generateOtp()).thenReturn("123456");
+        for (RoleType role : new RoleType[] {RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT}) {
+            User roleUser = User.create(
+                    user.getOrganization(), role.name(), user.getEmail(),
+                    "password-hash", null, role);
+            when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), role))
+                    .thenReturn(Optional.of(roleUser));
+            authService.forgotPassword(new PasswordResetRequest(
+                    user.getEmail(), role, null, null));
+        }
+
+        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
+        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Staff");
+        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Client");
+    }
+
+    @Test
+    void rejectsPasswordResetWhenTheSelectedRoleAccountDoesNotExist() {
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.STAFF))
+                .thenReturn(Optional.empty());
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> authService.forgotPassword(new PasswordResetRequest(
+                        user.getEmail(), RoleType.STAFF, null, null)));
+
+        assertEquals("No STAFF account found with this email.", exception.getMessage());
+        verifyNoInteractions(emailOtpService);
     }
 
     @Test

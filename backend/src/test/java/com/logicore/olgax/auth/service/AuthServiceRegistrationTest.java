@@ -31,6 +31,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -68,25 +69,61 @@ class AuthServiceRegistrationTest {
                 "encoded-password",
                 null,
                 RoleType.ADMIN);
+        ReflectionTestUtils.setField(unverifiedUser.getOrganization(), "id", 1L);
+        ReflectionTestUtils.setField(unverifiedUser, "id", 1L);
+        AtomicLong userId = new AtomicLong(1L);
+        when(emailOtpService.generateOtp()).thenReturn("123456");
+        when(userRepository.saveAndFlush(any(User.class))).thenAnswer(invocation -> {
+            User account = invocation.getArgument(0);
+            if (account.getId() == null) {
+                ReflectionTestUtils.setField(account, "id", userId.incrementAndGet());
+            }
+            return account;
+        });
+        when(userRepository.saveAllAndFlush(anyList())).thenAnswer(invocation -> invocation.getArgument(0));
         when(userRepository.findByEmailIgnoreCaseAndRole(unverifiedUser.getEmail(), RoleType.ADMIN))
                 .thenReturn(Optional.of(unverifiedUser));
     }
 
     @Test
-    void registrationResendsOtpForAnExistingUnverifiedEmail() {
+    void registrationReusesAnUnverifiedAdminAndCreatesItsMissingRoleAccounts() {
         RegistrationResponse response = authService.register(new RegisterRequest(
-                "Olgax", "Administrator", unverifiedUser.getEmail(), "secure-password-123", null, "USD"));
+                "Olgax", "Administrator", " ADMIN@example.test ", "secure-password-123", null, "USD"));
 
         assertEquals("OTP_REQUIRED", response.status());
         assertEquals(unverifiedUser.getEmail(), response.email());
         assertEquals(
-                "A new verification code has been sent to your email address.",
+                "A verification code has been sent to your email address.",
                 response.message());
-        verify(emailOtpService).issueOtp(unverifiedUser);
+        verify(organizationRepository, never()).saveAndFlush(any(Organization.class));
+        org.mockito.ArgumentCaptor<User> accountCaptor = org.mockito.ArgumentCaptor.forClass(User.class);
+        verify(userRepository, times(3)).saveAndFlush(accountCaptor.capture());
+        verify(userRepository).saveAllAndFlush(anyList());
+        verify(emailOtpService).sendRegistrationOtpEmail(unverifiedUser.getEmail(), "123456");
+        List<User> roleAccounts = accountCaptor.getAllValues();
+        assertEquals(List.of(RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT),
+                roleAccounts.stream().map(User::getRole).toList());
+        assertTrue(roleAccounts.stream().allMatch(account -> !account.isEmailVerified()
+                && "123456".equals(account.getOtpCode())
+                && account.getOtpExpiry() != null
+                && account.getStatus() == User.UserStatus.ACTIVE));
     }
 
     @Test
-    void resendOtpReturnsOtpRequiredForAnExistingUnverifiedEmail() {
+    void resendOtpRotatesTheCodeAcrossAllThreeRoleAccounts() {
+        User staff = User.create(
+                unverifiedUser.getOrganization(), "Administrator (Staff)", unverifiedUser.getEmail(),
+                "encoded-password", null, RoleType.STAFF);
+        User client = User.create(
+                unverifiedUser.getOrganization(), "Administrator (Client)", unverifiedUser.getEmail(),
+                "encoded-password", null, RoleType.CLIENT);
+        when(userRepository.findByEmailIgnoreCaseAndRole(unverifiedUser.getEmail(), RoleType.STAFF))
+                .thenReturn(Optional.of(staff));
+        when(userRepository.findByEmailIgnoreCaseAndRole(unverifiedUser.getEmail(), RoleType.CLIENT))
+                .thenReturn(Optional.of(client));
+        when(userRepository.findAllByEmailIgnoreCase(unverifiedUser.getEmail()))
+                .thenReturn(List.of(unverifiedUser, staff, client));
+
         RegistrationResponse response = authService.resendOtp(new ResendOtpRequest(unverifiedUser.getEmail()));
 
         assertEquals("OTP_REQUIRED", response.status());
@@ -94,33 +131,30 @@ class AuthServiceRegistrationTest {
         assertEquals(
                 "A new verification code has been sent to your email address.",
                 response.message());
-        verify(emailOtpService).issueOtp(unverifiedUser);
+        verify(userRepository).saveAllAndFlush(List.of(unverifiedUser, staff, client));
+        verify(emailOtpService).sendRegistrationOtpEmail(unverifiedUser.getEmail(), "123456");
+        assertTrue(List.of(unverifiedUser, staff, client).stream()
+                .allMatch(account -> "123456".equals(account.getOtpCode())));
     }
 
     @Test
     void registrationCreatesAdminStaffAndLinkedClientAccounts() {
         when(userRepository.findByEmailIgnoreCaseAndRole(unverifiedUser.getEmail(), RoleType.ADMIN))
                 .thenReturn(Optional.empty());
-        when(organizationRepository.save(any(Organization.class))).thenAnswer(invocation -> {
+        when(organizationRepository.saveAndFlush(any(Organization.class))).thenAnswer(invocation -> {
             Organization organization = invocation.getArgument(0);
             ReflectionTestUtils.setField(organization, "id", 1L);
             return organization;
         });
         when(passwordEncoder.encode("secure-password-123")).thenReturn("same-password-hash");
-        AtomicLong userId = new AtomicLong();
-        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
-            User account = invocation.getArgument(0);
-            ReflectionTestUtils.setField(account, "id", userId.incrementAndGet());
-            return account;
-        });
         when(clientRepository.save(any(Client.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         RegistrationResponse response = authService.register(new RegisterRequest(
-                "Olgax", "Administrator", unverifiedUser.getEmail(), "secure-password-123", "+1-555-0101", "USD"));
+                "Olgax", "Administrator", " ADMIN@example.test ", "secure-password-123", "+1-555-0101", "USD"));
 
         assertEquals("OTP_REQUIRED", response.status());
         org.mockito.ArgumentCaptor<User> accountCaptor = org.mockito.ArgumentCaptor.forClass(User.class);
-        verify(userRepository, times(3)).save(accountCaptor.capture());
+        verify(userRepository, times(3)).saveAndFlush(accountCaptor.capture());
         List<User> accounts = accountCaptor.getAllValues();
         User admin = accounts.stream().filter(account -> account.getRole() == RoleType.ADMIN).findFirst().orElseThrow();
         User staff = accounts.stream().filter(account -> account.getRole() == RoleType.STAFF).findFirst().orElseThrow();
@@ -139,6 +173,10 @@ class AuthServiceRegistrationTest {
         assertFalse(admin.isEmailVerified());
         assertFalse(staff.isEmailVerified());
         assertFalse(clientUser.isEmailVerified());
+        assertTrue(accounts.stream().allMatch(account -> "123456".equals(account.getOtpCode())
+                && account.getOtpExpiry() != null
+                && account.getStatus() == User.UserStatus.ACTIVE));
+        verify(passwordEncoder).encode("secure-password-123");
 
         org.mockito.ArgumentCaptor<Client> clientCaptor = org.mockito.ArgumentCaptor.forClass(Client.class);
         verify(clientRepository).save(clientCaptor.capture());
@@ -147,31 +185,40 @@ class AuthServiceRegistrationTest {
         assertSame(clientUser, linkedClient.getPortalUser());
         assertEquals("Administrator", linkedClient.getName());
         assertEquals("admin@example.test", linkedClient.getEmail());
-        verify(emailOtpService).issueOtp(admin);
+        verify(emailOtpService).sendRegistrationOtpEmail("admin@example.test", "123456");
     }
 
     @Test
     void emailVerificationActivatesAllCompanionAccounts() {
-        ReflectionTestUtils.setField(unverifiedUser, "id", 1L);
         unverifiedUser.setOtpCode("123456");
         unverifiedUser.setOtpExpiry(LocalDateTime.now().plusMinutes(10));
+        unverifiedUser.setStatus(User.UserStatus.LOCKED);
         User staff = User.create(
                 unverifiedUser.getOrganization(), "Administrator (Staff)", unverifiedUser.getEmail(),
                 "encoded-password", null, RoleType.STAFF);
+        staff.setStatus(User.UserStatus.LOCKED);
+        staff.setOtpCode("123456");
+        staff.setOtpExpiry(LocalDateTime.now().plusMinutes(10));
         User client = User.create(
                 unverifiedUser.getOrganization(), "Administrator (Client)", unverifiedUser.getEmail(),
                 "encoded-password", null, RoleType.CLIENT);
+        client.setStatus(User.UserStatus.LOCKED);
+        client.setOtpCode("123456");
+        client.setOtpExpiry(LocalDateTime.now().plusMinutes(10));
         when(userRepository.findAllByEmailIgnoreCase(unverifiedUser.getEmail()))
                 .thenReturn(List.of(unverifiedUser, staff, client));
 
-        authService.verifyEmailOtp(new com.logicore.olgax.auth.dto.VerifyEmailOtpRequest(
-                unverifiedUser.getEmail(), "123456"));
+        var response = authService.verifyEmailOtp(new com.logicore.olgax.auth.dto.VerifyEmailOtpRequest(
+                " ADMIN@example.test ", "123456"));
 
         assertTrue(unverifiedUser.isEmailVerified());
         assertTrue(staff.isEmailVerified());
         assertTrue(client.isEmailVerified());
+        assertTrue(List.of(unverifiedUser, staff, client).stream()
+                .allMatch(account -> account.getStatus() == User.UserStatus.ACTIVE));
         assertNull(unverifiedUser.getOtpCode());
         assertNull(unverifiedUser.getOtpExpiry());
-        verify(userRepository).saveAll(anyList());
+        assertEquals(RoleType.ADMIN, response.user().role());
+        verify(userRepository).saveAllAndFlush(List.of(unverifiedUser, staff, client));
     }
 }

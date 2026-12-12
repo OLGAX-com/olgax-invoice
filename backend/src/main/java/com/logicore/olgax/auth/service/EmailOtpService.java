@@ -1,11 +1,15 @@
 package com.logicore.olgax.auth.service;
 
 import com.logicore.olgax.auth.entity.User;
+import jakarta.mail.MessagingException;
+import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.MailPreparationException;
 import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
@@ -30,7 +34,7 @@ public class EmailOtpService {
 
     public void issueOtp(User user) {
         String otp = generateOtp();
-        sendOtpEmail(user.getEmail(), otp);
+        sendRegistrationOtpEmail(user.getEmail(), otp);
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
     }
@@ -39,21 +43,50 @@ public class EmailOtpService {
         return Integer.toString(secureRandom.nextInt(100_000, 1_000_000));
     }
 
-    public void sendOtpEmail(String email, String otp) {
+    public void sendRegistrationOtpEmail(String email, String otp) {
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException("A six-digit numeric verification code is required");
         }
+        sendHtmlOtpEmail(
+                email,
+                otp,
+                "Olgax registration verification OTP",
+                "<p>Olgax registration verification OTP: "
+                        + "<strong style=\"font-size: 20px; letter-spacing: 3px;\">"
+                        + otp + "</strong></p>");
+    }
+
+    public void sendPasswordResetOtpEmail(String email, String otp, String roleLabel) {
+        if (otp == null || !otp.matches("[0-9]{6}")) {
+            throw new IllegalArgumentException("A six-digit numeric verification code is required");
+        }
+        sendHtmlOtpEmail(
+                email,
+                otp,
+                "Olgax " + roleLabel + " password reset OTP",
+                "<p>Olgax <strong>" + roleLabel
+                        + "</strong> password reset OTP: "
+                        + "<strong style=\"font-size: 20px; letter-spacing: 3px;\">"
+                        + otp + "</strong></p>");
+    }
+
+    private void sendHtmlOtpEmail(String email, String otp, String subject, String htmlBody) {
         String username = mailUsername == null ? "" : mailUsername.trim();
         String password = mailPassword == null ? "" : mailPassword.trim().replaceAll("\\s+", "");
         if (username.isBlank() || password.isBlank()) {
             throw new IllegalStateException("Gmail SMTP credentials must be configured to send one-time codes");
         }
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(username);
-        message.setTo(email);
-        message.setSubject("Olgax Invoice - Your Verification OTP");
-        message.setText("Your Olgax Invoice verification code is " + otp
-                + ". It expires in " + OTP_EXPIRY_MINUTES + " minutes.");
+        MimeMessage message = mailSender.createMimeMessage();
+        try {
+            MimeMessageHelper helper = new MimeMessageHelper(
+                    message, false, StandardCharsets.UTF_8.name());
+            helper.setFrom(username);
+            helper.setTo(email);
+            helper.setSubject(subject);
+            helper.setText(htmlBody, true);
+        } catch (MessagingException exception) {
+            throw new MailPreparationException("Could not prepare OTP email", exception);
+        }
         mailSender.send(message);
     }
 }

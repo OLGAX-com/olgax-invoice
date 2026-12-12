@@ -135,7 +135,7 @@ export function ForgotPasswordPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">
             {step === 1
-              ? 'We will send a verification code to your work email.'
+              ? 'Select your account role and we will send a 6-digit OTP to your work email.'
               : step === 2
                 ? `Enter the 6-digit code sent to ${email}.`
                 : 'Choose a new password for your account.'}
@@ -175,7 +175,7 @@ export function ForgotPasswordPage() {
             {error && <Feedback type="error" message={error} />}
             {message && <Feedback type="success" message={message} />}
             <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Sending code...">
-              Send verification code
+              Send OTP
             </Button>
           </form>
         )}
