@@ -27,13 +27,13 @@ public class NotificationController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF', 'CLIENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'CLIENT')")
     public NotificationCenterResponse list(Authentication authentication) {
         return notificationService.list(authentication.getName());
     }
 
     @PutMapping("/{id}/read")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF', 'CLIENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'CLIENT')")
     public NotificationAlertDto markRead(Authentication authentication, @PathVariable Long id) {
         return notificationService.markRead(authentication.getName(), id);
     }

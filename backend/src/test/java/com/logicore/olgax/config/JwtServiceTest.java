@@ -23,18 +23,18 @@ class JwtServiceTest {
         ReflectionTestUtils.setField(organization, "id", 7L);
         User user = User.create(
                 organization,
-                "Staff Member",
+                "Manager Member",
                 "shared@example.test",
                 "encoded-password",
                 null,
-                RoleType.STAFF);
+                RoleType.MANAGER);
         ReflectionTestUtils.setField(user, "id", 42L);
 
         String token = jwtService.generateToken(user);
 
-        assertEquals("shared@example.test:STAFF", jwtService.extractUsername(token));
+        assertEquals("shared@example.test:MANAGER", jwtService.extractUsername(token));
         assertEquals("shared@example.test", jwtService.extractEmail(token));
-        assertEquals("STAFF", jwtService.extractRole(token));
+        assertEquals("MANAGER", jwtService.extractRole(token));
         assertEquals(42L, jwtService.extractUserId(token));
         assertEquals(7L, jwtService.extractOrganizationId(token));
         assertTrue(jwtService.isTokenValid(token, user.getUsername()));

@@ -112,18 +112,13 @@ public class DemoDataSeeder implements CommandLineRunner {
         User admin = userRepository.save(User.create(
                 organization, "LogiCore Administrator", "admin@olgax.com",
                 passwordEncoder.encode("Admin@123"), "+1-555-0101", RoleType.ADMIN));
-        User staff = userRepository.save(User.create(
-                organization, "LogiCore Staff", "staff@olgax.com",
-                passwordEncoder.encode("Staff@123"), "+1-555-0102", RoleType.STAFF));
         User portalUser = userRepository.save(User.create(
                 organization, "Acme Accounts Payable", "client@acme.com",
                 passwordEncoder.encode("Client@123"), "+1-555-0103", RoleType.CLIENT));
         admin.setEmailVerified(true);
-        staff.setEmailVerified(true);
         portalUser.setEmailVerified(true);
         trustedDeviceRepository.saveAll(List.of(
                 TrustedDevice.create(admin, "olgax-demo-admin", "Olgax demo browser", null, null),
-                TrustedDevice.create(staff, "olgax-demo-staff", "Olgax demo browser", null, null),
                 TrustedDevice.create(portalUser, "olgax-demo-client", "Olgax demo browser", null, null)));
 
         Client acme = clientRepository.save(Client.create(
@@ -227,7 +222,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     }
 
     private void verifyDemoAccounts() {
-        List.of("admin@olgax.com", "staff@olgax.com", "client@acme.com")
+        List.of("admin@olgax.com", "client@acme.com")
                 .forEach(email -> userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
                     if (!user.isEmailVerified()) {
                         user.setEmailVerified(true);

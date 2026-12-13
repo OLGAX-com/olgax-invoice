@@ -33,9 +33,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     private static int rolePriority(RoleType role) {
         return switch (role) {
             case ADMIN -> 0;
-            case STAFF -> 1;
-            case MANAGER -> 2;
-            case CLIENT -> 3;
+            case MANAGER -> 1;
+            case CLIENT -> 2;
         };
     }
 

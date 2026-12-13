@@ -34,7 +34,7 @@ public class PaymentController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public List<PaymentResponse> list(
             Authentication authentication,
             @RequestParam(required = false) Long invoiceId,
@@ -43,7 +43,7 @@ public class PaymentController {
     }
 
     @PostMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public PaymentResponse record(
             Authentication authentication,
             @Valid @RequestBody RecordPaymentRequest request,
@@ -64,7 +64,7 @@ public class PaymentController {
     }
 
     @GetMapping("/anomalies")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public List<PaymentResponse> anomalies(Authentication authentication) {
         return paymentService.anomalies(authentication.getName());
     }
@@ -81,7 +81,7 @@ public class PaymentController {
     }
 
     @PostMapping("/checkout")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
     public GatewayCheckoutResponse checkout(
             Authentication authentication,
             @Valid @RequestBody GatewayCheckoutRequest request) {

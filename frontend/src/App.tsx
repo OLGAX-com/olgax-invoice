@@ -5,6 +5,7 @@ import { useAuth } from './context/useAuth'
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
 import { LoginPage } from './features/auth/pages/LoginPage'
 import { OrganizationSettingsPage } from './features/auth/pages/OrganizationSettingsPage'
+import { PortalGatewayPage } from './features/auth/pages/PortalGatewayPage'
 import { RegisterPage } from './features/auth/pages/RegisterPage'
 import { SecurityAuditPage } from './features/auth/pages/SecurityAuditPage'
 import { UserProfilePage } from './features/auth/pages/UserProfilePage'
@@ -24,13 +25,13 @@ import { NotificationsPage } from './features/intelligence/pages/NotificationsPa
 import { ReportsPage } from './features/intelligence/pages/ReportsPage'
 import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
 
-const publicPaths = ['/login', '/register', '/forgot-password']
+const publicPaths = ['/', '/login', '/admin/login', '/portal/login', '/register', '/forgot-password']
 const openPaths = [...publicPaths, '/design-system']
 const clientPaths = ['/portal', '/notifications', '/profile', '/design-system']
 
 function currentPath() {
   const path = window.location.hash.slice(1).split('?')[0]
-  return path || '/login'
+  return path || '/'
 }
 
 function Workspace() {
@@ -44,29 +45,32 @@ function Workspace() {
   }, [])
 
   useEffect(() => {
-    if (!user && !openPaths.includes(path)) window.location.hash = '/login'
-    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/dashboard'
+    if (!user && !openPaths.includes(path)) window.location.hash = '/'
+    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/admin/dashboard'
+    if (user && path === '/dashboard') window.location.hash = '/admin/dashboard'
     if (user?.role === 'CLIENT' && !clientPaths.includes(path)) window.location.hash = '/portal'
-    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/dashboard'
+    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/admin/dashboard'
   }, [path, user])
 
   if (!user) {
     if (path === '/design-system') return <DesignSystemSpecimen />
     if (path === '/register') return <RegisterPage />
     if (path === '/forgot-password') return <ForgotPasswordPage />
-    return <LoginPage />
+    if (path === '/admin/login') return <LoginPage portalRole="ADMIN" />
+    if (path === '/portal/login') return <LoginPage portalRole="CLIENT" />
+    return <PortalGatewayPage />
   }
 
   const navigate = (nextPath: string) => {
-    if (nextPath === '/logout') {
-      logout()
-      window.location.hash = '/login'
-      return
-    }
     window.location.hash = nextPath
   }
+  const signOut = () => {
+    const loginPath = user?.role === 'CLIENT' ? '/portal/login' : '/admin/login'
+    logout()
+    window.location.hash = loginPath
+  }
   const businessMenus = [
-    { id: 'dashboard', label: 'Dashboard', path: '/dashboard' },
+    { id: 'dashboard', label: 'Dashboard', path: '/admin/dashboard' },
     { id: 'clients', label: 'Clients', path: '/clients' },
     { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
     { id: 'quotations', label: 'Quotations', path: '/quotations' },
@@ -94,7 +98,7 @@ function Workspace() {
 
   let page = <UserProfilePage />
   if (path === '/design-system') page = <DesignSystemSpecimen />
-  if (path === '/dashboard') page = <DashboardPage />
+  if (path === '/admin/dashboard' || path === '/dashboard') page = <DashboardPage />
   if (path === '/intelligence/forecast') page = <InsightsForecastPage />
   if (path === '/reports') page = <ReportsPage />
   if (path === '/notifications') page = <NotificationsPage />
@@ -116,7 +120,7 @@ function Workspace() {
     : path === '/invoices/new'
       ? '/invoices'
       : path
-  return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate}>{page}</AppShell>
+  return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate} onSignOut={signOut}>{page}</AppShell>
 }
 
 function App() {

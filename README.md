@@ -54,9 +54,8 @@ The login screen has buttons to fill in these credentials:
 | Role | Email | Password |
 | --- | --- | --- |
 | Admin | `admin@olgax.com` | `Admin@123` |
-| Staff | `staff@olgax.com` | `Staff@123` |
 | Client portal | `client@acme.com` | `Client@123` |
 
 These are demo-only credentials and are seeded only when the database contains no organization. Never expose a demo instance publicly or reuse these credentials or development secrets in production. Disable demo seeding and configure strong secrets before any production deployment.
 
-Choose the matching role on the sign-in screen. Accounts with the same email address are selected and authenticated independently by role, with separate passwords and profile details.
+Choose the Admin Portal or Client Portal from the portal selection page. Organization registration creates linked admin and client portal accounts using the supplied email and password.

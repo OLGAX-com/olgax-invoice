@@ -66,8 +66,8 @@ public class OrganizationService {
     @Transactional
     public UserResponse inviteUser(String email, InviteUserRequest request, String ipAddress) {
         User actor = requireAdmin(email);
-        if (request.role() != RoleType.MANAGER && request.role() != RoleType.STAFF) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invited users must be MANAGER or STAFF");
+        if (request.role() != RoleType.MANAGER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invited users must be MANAGER");
         }
         String invitedEmail = request.email().trim().toLowerCase();
         if (userRepository.existsByEmailIgnoreCaseAndRole(invitedEmail, request.role())) {
@@ -92,8 +92,8 @@ public class OrganizationService {
     public UserResponse updateRole(
             String email, Long userId, RoleUpdateRequest request, String ipAddress) {
         User actor = requireAdmin(email);
-        if (request.role() != RoleType.MANAGER && request.role() != RoleType.STAFF) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A user role can only be MANAGER or STAFF");
+        if (request.role() != RoleType.MANAGER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A user role can only be MANAGER");
         }
         User target = userRepository.findByIdAndOrganizationId(
                         userId, actor.getOrganization().getId())

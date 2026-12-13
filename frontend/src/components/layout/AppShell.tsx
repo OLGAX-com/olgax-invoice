@@ -13,14 +13,20 @@ interface AppShellProps {
   menus: NavMenu[];
   activePath: string;
   onNavigate: (path: string) => void;
+  onSignOut: () => void;
   children: React.ReactNode;
 }
 
-export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigate, children }) => {
+export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigate, onSignOut, children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { user } = useAuth();
 
   const handleNav = (path: string) => {
+    if (path === '/logout') {
+      onSignOut();
+      setMobileOpen(false);
+      return;
+    }
     onNavigate(path);
     setMobileOpen(false);
   };

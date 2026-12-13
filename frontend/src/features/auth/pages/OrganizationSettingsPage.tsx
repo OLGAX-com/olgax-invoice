@@ -16,7 +16,7 @@ interface OrganizationUser {
   id: number
   fullName: string
   email: string
-  role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'CLIENT'
+  role: 'ADMIN' | 'MANAGER' | 'CLIENT'
   faceEnrolled: boolean
 }
 
@@ -24,7 +24,7 @@ export function OrganizationSettingsPage() {
   const { user, updateUser } = useAuth()
   const [organization, setOrganization] = useState({ name: '', taxId: '', currency: '', bankDetails: '' })
   const [users, setUsers] = useState<OrganizationUser[]>([])
-  const [invite, setInvite] = useState({ fullName: '', email: '', role: 'STAFF', temporaryPassword: '' })
+  const [invite, setInvite] = useState({ fullName: '', email: '', role: 'MANAGER', temporaryPassword: '' })
   const [roleDrafts, setRoleDrafts] = useState<Record<number, string>>({})
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
@@ -86,7 +86,7 @@ export function OrganizationSettingsPage() {
     setIsLoading(true)
     try {
       await api.post('/org/users', invite)
-      setInvite({ fullName: '', email: '', role: 'STAFF', temporaryPassword: '' })
+      setInvite({ fullName: '', email: '', role: 'MANAGER', temporaryPassword: '' })
       await loadData()
       setMessage('Team member added.')
     } catch (requestError) {
@@ -98,8 +98,8 @@ export function OrganizationSettingsPage() {
 
   const saveRole = async (member: OrganizationUser) => {
     const role = roleDrafts[member.id]
-    if (role !== 'MANAGER' && role !== 'STAFF') {
-      setError('Team roles can only be MANAGER or STAFF.')
+    if (role !== 'MANAGER') {
+      setError('Team roles can only be MANAGER.')
       return
     }
     setError('')
@@ -131,7 +131,7 @@ export function OrganizationSettingsPage() {
           <h2 className="md:col-span-2 text-base font-semibold text-text">Invite a team member</h2>
           <Input label="Full name" required value={invite.fullName} onChange={(event) => setInvite({ ...invite, fullName: event.target.value })} />
           <Input label="Email address" type="email" required value={invite.email} onChange={(event) => setInvite({ ...invite, email: event.target.value })} />
-          <Input label="Role (MANAGER or STAFF)" required value={invite.role} onChange={(event) => setInvite({ ...invite, role: event.target.value.toUpperCase() })} />
+          <Input label="Role (MANAGER)" required value={invite.role} onChange={(event) => setInvite({ ...invite, role: event.target.value.toUpperCase() })} />
           <Input label="Temporary password" type="password" required minLength={12} value={invite.temporaryPassword} onChange={(event) => setInvite({ ...invite, temporaryPassword: event.target.value })} />
           <div className="md:col-span-2"><Button type="submit" variant="invite" isLoading={isLoading}>Invite team member</Button></div>
         </form>

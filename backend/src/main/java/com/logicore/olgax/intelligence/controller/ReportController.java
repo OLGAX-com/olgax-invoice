@@ -20,7 +20,7 @@ import java.time.LocalDate;
 
 @RestController
 @RequestMapping("/api/reports")
-@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public class ReportController {
 
     private final ReportingService reportingService;

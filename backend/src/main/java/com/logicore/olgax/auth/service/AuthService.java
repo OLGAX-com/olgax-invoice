@@ -89,16 +89,14 @@ public class AuthService {
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
         User admin = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN).orElse(null);
-        User staff = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.STAFF).orElse(null);
         User client = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.CLIENT).orElse(null);
-        List<User> existingRoleAccounts = Stream.of(admin, staff, client)
+        List<User> existingRoleAccounts = Stream.of(admin, client)
                 .filter(account -> account != null)
                 .toList();
         if (existingRoleAccounts.stream().anyMatch(User::isEmailVerified)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
         }
         Organization organization = admin != null ? admin.getOrganization()
-                : staff != null ? staff.getOrganization()
                 : client != null ? client.getOrganization()
                 : null;
         if (organization == null) {
@@ -114,8 +112,6 @@ public class AuthService {
         String encodedPassword = passwordEncoder.encode(request.password());
         admin = saveRegistrationAccount(
                 organization, fullName, email, encodedPassword, phone, RoleType.ADMIN);
-        staff = saveRegistrationAccount(
-                organization, fullName + " (Staff)", email, encodedPassword, phone, RoleType.STAFF);
         User clientUser = saveRegistrationAccount(
                 organization, fullName + " (Client)", email, encodedPassword, phone, RoleType.CLIENT);
 
@@ -125,7 +121,7 @@ public class AuthService {
             clientRepository.save(portalClient);
         }
 
-        issueRegistrationOtp(email, List.of(admin, staff, clientUser));
+        issueRegistrationOtp(email, List.of(admin, clientUser));
         auditLogService.record(
                 "REGISTER", admin, "Organization", organization.getId().toString(),
                 null, null, null, "SUCCESS");
@@ -141,14 +137,13 @@ public class AuthService {
         List<User> users = userRepository.findAllByEmailIgnoreCase(email);
         List<User> roleAccounts = users.stream()
                 .filter(account -> account.getRole() == RoleType.ADMIN
-                        || account.getRole() == RoleType.STAFF
                         || account.getRole() == RoleType.CLIENT)
                 .toList();
         User admin = roleAccounts.stream()
                 .filter(account -> account.getRole() == RoleType.ADMIN)
                 .findFirst()
                 .orElseThrow(this::invalidEmailOtp);
-        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT).stream()
+        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.CLIENT).stream()
                 .allMatch(role -> roleAccounts.stream().anyMatch(account -> account.getRole() == role));
         LocalDateTime now = LocalDateTime.now();
         boolean otpValid = request.otp() != null
@@ -189,10 +184,9 @@ public class AuthService {
 
         List<User> roleAccounts = userRepository.findAllByEmailIgnoreCase(email).stream()
                 .filter(account -> account.getRole() == RoleType.ADMIN
-                        || account.getRole() == RoleType.STAFF
                         || account.getRole() == RoleType.CLIENT)
                 .toList();
-        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT).stream()
+        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.CLIENT).stream()
                 .allMatch(role -> roleAccounts.stream().anyMatch(account -> account.getRole() == role));
         if (!hasAllRoleAccounts) {
             throw new ResponseStatusException(
@@ -485,7 +479,6 @@ public class AuthService {
     private String roleLabel(RoleType role) {
         return switch (role) {
             case ADMIN -> "Admin";
-            case STAFF -> "Staff";
             case CLIENT -> "Client";
             case MANAGER -> "Manager";
         };

@@ -3,14 +3,14 @@ import { Button, Feedback, Input } from '../../../components/ui'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
 
-type AccountRole = 'ADMIN' | 'STAFF' | 'CLIENT'
+type AccountRole = 'ADMIN' | 'CLIENT'
 type ResetStep = 1 | 2 | 3
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const initialRole = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('role')
   const [role, setRole] = useState<AccountRole>(
-    initialRole === 'STAFF' || initialRole === 'CLIENT' ? initialRole : 'ADMIN',
+    initialRole === 'CLIENT' ? 'CLIENT' : 'ADMIN',
   )
   const [step, setStep] = useState<ResetStep>(1)
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''))
@@ -95,7 +95,7 @@ export function ForgotPasswordPage() {
         newPassword,
       })
       setMessage(response.data.message)
-      window.location.hash = '/login'
+      window.location.hash = role === 'CLIENT' ? '/portal/login' : '/admin/login'
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -146,10 +146,9 @@ export function ForgotPasswordPage() {
           <form className="space-y-4" onSubmit={requestOtp}>
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-text">Account role</legend>
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Select account role">
+              <div className="grid grid-cols-2 gap-2" role="group" aria-label="Select account role">
                 {([
                   ['ADMIN', 'Admin'],
-                  ['STAFF', 'Staff'],
                   ['CLIENT', 'Client'],
                 ] as const).map(([value, label]) => (
                   <Button
@@ -289,7 +288,7 @@ export function ForgotPasswordPage() {
         )}
 
         <p className="mt-5 text-center text-sm text-muted">
-          <a href="#/login" className="font-medium text-link hover:underline">Back to sign in</a>
+          <a href={role === 'CLIENT' ? '#/portal/login' : '#/admin/login'} className="font-medium text-link hover:underline">Back to sign in</a>
         </p>
       </section>
     </main>
