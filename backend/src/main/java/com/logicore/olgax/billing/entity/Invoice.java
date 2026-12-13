@@ -1,0 +1,158 @@
+package com.logicore.olgax.billing.entity;
+
+import com.logicore.olgax.auth.entity.Organization;
+import jakarta.persistence.CascadeType;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.OrderBy;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+import lombok.ToString;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+@Entity
+@Table(name = "invoices")
+@Getter
+@Setter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class Invoice {
+
+    public enum InvoiceStatus {
+        DRAFT,
+        SENT,
+        PARTIALLY_PAID,
+        PAID,
+        OVERDUE,
+        CANCELLED
+    }
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "organization_id", nullable = false)
+    private Organization organization;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "client_id", nullable = false)
+    private Client client;
+
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "quotation_id", unique = true)
+    private Quotation quotation;
+
+    @Column(nullable = false, unique = true, length = 100)
+    private String invoiceNumber;
+
+    @Column(nullable = false)
+    private LocalDate issueDate;
+
+    @Column(nullable = false)
+    private LocalDate dueDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private InvoiceStatus status = InvoiceStatus.DRAFT;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal subtotal = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal discountTotal = BigDecimal.ZERO;
+
+    @Column(length = 150)
+    private String discountLabel;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal taxTotal = BigDecimal.ZERO;
+
+    @Column(length = 150)
+    private String taxLabel;
+
+    @Column(precision = 9, scale = 4)
+    private BigDecimal taxRate;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal grandTotal = BigDecimal.ZERO;
+
+    @Column(nullable = false, precision = 19, scale = 4)
+    private BigDecimal amountPaid = BigDecimal.ZERO;
+
+    @Column(length = 128)
+    private String hashSignature;
+
+    @Column(columnDefinition = "TEXT")
+    private String notes;
+
+    @OneToMany(mappedBy = "invoice", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("id ASC")
+    @ToString.Exclude
+    private List<InvoiceItem> items = new ArrayList<>();
+
+    @Column(nullable = false, updatable = false)
+    private LocalDateTime createdAt;
+
+    public static Invoice create(
+            Organization organization,
+            Client client,
+            String invoiceNumber,
+            LocalDate issueDate,
+            LocalDate dueDate) {
+        Invoice invoice = new Invoice();
+        invoice.organization = organization;
+        invoice.client = client;
+        invoice.invoiceNumber = invoiceNumber;
+        invoice.issueDate = issueDate;
+        invoice.dueDate = dueDate;
+        invoice.status = InvoiceStatus.DRAFT;
+        return invoice;
+    }
+
+    @PrePersist
+    private void setDefaults() {
+        if (issueDate == null) {
+            issueDate = LocalDate.now();
+        }
+        if (status == null) {
+            status = InvoiceStatus.DRAFT;
+        }
+        if (subtotal == null) {
+            subtotal = BigDecimal.ZERO;
+        }
+        if (discountTotal == null) {
+            discountTotal = BigDecimal.ZERO;
+        }
+        if (taxTotal == null) {
+            taxTotal = BigDecimal.ZERO;
+        }
+        if (grandTotal == null) {
+            grandTotal = BigDecimal.ZERO;
+        }
+        if (amountPaid == null) {
+            amountPaid = BigDecimal.ZERO;
+        }
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+    }
+}

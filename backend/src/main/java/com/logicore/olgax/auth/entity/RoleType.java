@@ -1,0 +1,7 @@
+package com.logicore.olgax.auth.entity;
+
+public enum RoleType {
+    ADMIN,
+    MANAGER,
+    CLIENT
+}

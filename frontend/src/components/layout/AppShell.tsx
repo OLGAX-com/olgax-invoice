@@ -1,5 +1,6 @@
  import React, { useState } from 'react';
-import { Logo, NavItem } from '../ui';
+ import { Badge, Logo, NavItem } from '../ui';
+ import { useAuth } from '../../context/useAuth';
 
 interface NavMenu {
   id: string;
@@ -12,13 +13,20 @@ interface AppShellProps {
   menus: NavMenu[];
   activePath: string;
   onNavigate: (path: string) => void;
+  onSignOut: () => void;
   children: React.ReactNode;
 }
 
-export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigate, children }) => {
+export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigate, onSignOut, children }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { user } = useAuth();
 
   const handleNav = (path: string) => {
+    if (path === '/logout') {
+      onSignOut();
+      setMobileOpen(false);
+      return;
+    }
     onNavigate(path);
     setMobileOpen(false);
   };
@@ -40,6 +48,12 @@ export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigat
             />
           ))}
         </nav>
+        {user && (
+          <div className="mt-5 border-t border-white/15 px-2 pt-4">
+            <p className="truncate text-sm font-semibold text-white" title={user.fullName}>{user.fullName}</p>
+            <div className="mt-2"><Badge status="neutral" label={user.role} /></div>
+          </div>
+        )}
       </aside>
 
       {mobileOpen && (
@@ -70,9 +84,17 @@ export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigat
       <div className="flex-1 flex flex-col min-w-0">
         <header className="md:hidden h-14 bg-sidebar px-4 flex items-center justify-between">
           <Logo />
-          <button onClick={() => setMobileOpen(true)} className="text-white p-2">
-            ☰
-          </button>
+          <div className="flex items-center gap-3">
+            {user && (
+              <div className="max-w-[150px] text-right">
+                <p className="truncate text-xs font-semibold text-white">{user.fullName}</p>
+                <p className="text-[10px] uppercase tracking-wide text-white/65">{user.role}</p>
+              </div>
+            )}
+            <button onClick={() => setMobileOpen(true)} className="text-white p-2" aria-label="Open navigation">
+              ☰
+            </button>
+          </div>
         </header>
         <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>

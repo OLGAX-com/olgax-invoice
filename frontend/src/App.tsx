@@ -1,122 +1,130 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react'
+import { AppShell } from './components/layout/AppShell'
+import { AuthProvider } from './context/AuthContext'
+import { useAuth } from './context/useAuth'
+import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
+import { LoginPage } from './features/auth/pages/LoginPage'
+import { OrganizationSettingsPage } from './features/auth/pages/OrganizationSettingsPage'
+import { PortalGatewayPage } from './features/auth/pages/PortalGatewayPage'
+import { RegisterPage } from './features/auth/pages/RegisterPage'
+import { SecurityAuditPage } from './features/auth/pages/SecurityAuditPage'
+import { UserProfilePage } from './features/auth/pages/UserProfilePage'
+import { ClientDetailPage } from './features/billing/pages/ClientDetailPage'
+import { ClientsPage } from './features/billing/pages/ClientsPage'
+import { InvoiceBuilderPage } from './features/billing/pages/InvoiceBuilderPage'
+import { InvoicesPage } from './features/billing/pages/InvoicesPage'
+import { PricingCatalogPage } from './features/billing/pages/PricingCatalogPage'
+import { QuotationsPage } from './features/billing/pages/QuotationsPage'
+import { ExpensesPage } from './features/payment/pages/ExpensesPage'
+import { PaymentAnomaliesPage } from './features/payment/pages/PaymentAnomaliesPage'
+import { PaymentsPage } from './features/payment/pages/PaymentsPage'
+import { ClientPortalPage } from './features/intelligence/pages/ClientPortalPage'
+import { DashboardPage } from './features/intelligence/pages/DashboardPage'
+import { InsightsForecastPage } from './features/intelligence/pages/InsightsForecastPage'
+import { NotificationsPage } from './features/intelligence/pages/NotificationsPage'
+import { ReportsPage } from './features/intelligence/pages/ReportsPage'
+import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
+
+const publicPaths = ['/', '/login', '/admin/login', '/portal/login', '/register', '/forgot-password']
+const openPaths = [...publicPaths, '/design-system']
+const clientPaths = ['/portal', '/notifications', '/profile', '/design-system']
+
+function currentPath() {
+  const path = window.location.hash.slice(1).split('?')[0]
+  return path || '/'
+}
+
+function Workspace() {
+  const { user, logout } = useAuth()
+  const [path, setPath] = useState(currentPath)
+
+  useEffect(() => {
+    const updatePath = () => setPath(currentPath())
+    window.addEventListener('hashchange', updatePath)
+    return () => window.removeEventListener('hashchange', updatePath)
+  }, [])
+
+  useEffect(() => {
+    if (!user && !openPaths.includes(path)) window.location.hash = '/'
+    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/admin/dashboard'
+    if (user && path === '/dashboard') window.location.hash = '/admin/dashboard'
+    if (user?.role === 'CLIENT' && !clientPaths.includes(path)) window.location.hash = '/portal'
+    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/admin/dashboard'
+  }, [path, user])
+
+  if (!user) {
+    if (path === '/design-system') return <DesignSystemSpecimen />
+    if (path === '/register') return <RegisterPage />
+    if (path === '/forgot-password') return <ForgotPasswordPage />
+    if (path === '/admin/login') return <LoginPage portalRole="ADMIN" />
+    if (path === '/portal/login') return <LoginPage portalRole="CLIENT" />
+    return <PortalGatewayPage />
+  }
+
+  const navigate = (nextPath: string) => {
+    window.location.hash = nextPath
+  }
+  const signOut = () => {
+    const loginPath = user?.role === 'CLIENT' ? '/portal/login' : '/admin/login'
+    logout()
+    window.location.hash = loginPath
+  }
+  const businessMenus = [
+    { id: 'dashboard', label: 'Dashboard', path: '/admin/dashboard' },
+    { id: 'clients', label: 'Clients', path: '/clients' },
+    { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
+    { id: 'quotations', label: 'Quotations', path: '/quotations' },
+    { id: 'invoices', label: 'Invoices', path: '/invoices' },
+    { id: 'payments', label: 'Payments', path: '/payments' },
+    { id: 'payment-anomalies', label: 'Payment anomalies', path: '/payments/anomalies' },
+    { id: 'expenses', label: 'Expenses', path: '/expenses' },
+    { id: 'forecast', label: 'AI Forecast & Insights', path: '/intelligence/forecast' },
+    { id: 'reports', label: 'Financial Reports', path: '/reports' },
+    { id: 'notifications', label: 'Notifications', path: '/notifications' },
+    { id: 'organization', label: 'Organization & Roles', path: '/organization' },
+    { id: 'audit', label: 'Security audit', path: '/security-audit' },
+    { id: 'profile', label: 'Profile', path: '/profile' },
+    { id: 'logout', label: 'Sign out', path: '/logout' },
+  ]
+  const visibleMenus = user.role === 'CLIENT'
+    ? [
+      { id: 'portal', label: 'Client portal', path: '/portal' },
+      { id: 'notifications', label: 'Notifications', path: '/notifications' },
+      { id: 'profile', label: 'Profile', path: '/profile' },
+      { id: 'logout', label: 'Sign out', path: '/logout' },
+    ]
+    : businessMenus
+  const clientDetail = path.match(/^\/clients\/(\d+)$/)
+
+  let page = <UserProfilePage />
+  if (path === '/design-system') page = <DesignSystemSpecimen />
+  if (path === '/admin/dashboard' || path === '/dashboard') page = <DashboardPage />
+  if (path === '/intelligence/forecast') page = <InsightsForecastPage />
+  if (path === '/reports') page = <ReportsPage />
+  if (path === '/notifications') page = <NotificationsPage />
+  if (path === '/portal') page = <ClientPortalPage />
+  if (path === '/organization') page = <OrganizationSettingsPage />
+  if (path === '/security-audit') page = <SecurityAuditPage />
+  if (path === '/clients') page = <ClientsPage />
+  if (clientDetail) page = <ClientDetailPage clientId={Number(clientDetail[1])} />
+  if (path === '/pricing') page = <PricingCatalogPage />
+  if (path === '/quotations') page = <QuotationsPage />
+  if (path === '/invoices') page = <InvoicesPage />
+  if (path === '/invoices/new') page = <InvoiceBuilderPage />
+  if (path === '/payments') page = <PaymentsPage />
+  if (path === '/payments/anomalies') page = <PaymentAnomaliesPage />
+  if (path === '/expenses') page = <ExpensesPage />
+
+  const activePath = clientDetail
+    ? '/clients'
+    : path === '/invoices/new'
+      ? '/invoices'
+      : path
+  return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate} onSignOut={signOut}>{page}</AppShell>
+}
 
 function App() {
-  const [count, setCount] = useState(0)
-
-  return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
-  )
+  return <AuthProvider><Workspace /></AuthProvider>
 }
 
 export default App

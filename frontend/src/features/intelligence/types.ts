@@ -1,0 +1,114 @@
+export interface MonthlyTrend {
+  month: string
+  revenue: number
+  expense: number
+}
+
+export interface RecentInvoice {
+  id: number
+  invoiceNumber: string
+  clientName: string
+  issueDate: string
+  dueDate: string
+  status: string
+  amountDue: number
+}
+
+export interface DashboardSummary {
+  totalRevenue: number
+  outstandingBalance: number
+  monthlyExpenses: number
+  netProfit: number
+  projected90DayGrowth: number
+  monthlyTrends: MonthlyTrend[]
+  recentInvoices: RecentInvoice[]
+  aiInsights: string[]
+}
+
+export interface CashFlowProjection {
+  targetDate: string
+  projectedInflow: number
+  projectedOutflow: number
+  confidenceLower: number
+  confidenceUpper: number
+}
+
+export interface CashFlowForecast {
+  forecastRunDate: string
+  projections: CashFlowProjection[]
+  anomalies: string[]
+  projectedNetCashFlow: number
+}
+
+export interface FinancialReport {
+  reportType: 'INCOME_STATEMENT' | 'TAX_SUMMARY' | 'AGING_REPORT'
+  generatedAt: string
+  rows: Array<Record<string, string | number | null>>
+  totals: Record<string, number>
+}
+
+export interface NotificationAlert {
+  id: number
+  type: 'PAYMENT_REMINDER' | 'SECURITY_ALERT' | 'ANOMALY_ALERT' | 'INVOICE_SENT'
+  title: string
+  message: string
+  isRead: boolean
+  createdAt: string
+}
+
+export interface NotificationCenter {
+  unreadCount: number
+  alerts: NotificationAlert[]
+}
+
+export interface ReminderRule {
+  daysBeforeDue: number
+  firstOverdueAfterDays: number
+  repeatEveryDays: number
+  minimumBalance: number
+  enabled: boolean
+}
+
+export interface PortalInvoice {
+  id: number
+  invoiceNumber: string
+  issueDate: string
+  dueDate: string
+  status: 'DRAFT' | 'SENT' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
+  grandTotal: number
+  amountPaid: number
+  amountDue: number
+}
+
+export interface PortalPayment {
+  id: number
+  invoiceId: number
+  invoiceNumber: string
+  amount: number
+  paymentDate: string
+  paymentMethod: string
+  status: string
+}
+
+export interface PortalDashboard {
+  clientName: string
+  totalInvoiced: number
+  totalPaid: number
+  outstandingBalance: number
+  invoices: PortalInvoice[]
+  payments: PortalPayment[]
+}
+
+export interface AssistantInvoiceReference {
+  id: number
+  invoiceNumber: string
+  status: string
+  dueDate: string
+  amountDue: number
+}
+
+export interface AssistantAnswer {
+  answer: string
+  outOfScope: boolean
+  referencedInvoices: AssistantInvoiceReference[]
+}
