@@ -49,7 +49,7 @@ export function RegisterPage() {
       const { data } = await api.post<RegistrationResponse>('/auth/register', form)
       if (data.status === 'SUCCESS') {
         setSession(data)
-        window.location.hash = '/dashboard'
+        window.location.hash = '/admin/dashboard'
         return
       }
       setOtpEmail(data.email)
@@ -74,7 +74,7 @@ export function RegisterPage() {
         otp: otp.join(''),
       })
       setSession(response.data)
-      window.location.hash = '/dashboard'
+      window.location.hash = '/admin/dashboard'
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -213,7 +213,7 @@ export function RegisterPage() {
         )}
 
         <p className="mt-5 text-center text-sm text-muted">
-          Already registered? <a href="#/login" className="font-medium text-link hover:underline">Sign in</a>
+          Already registered? <a href="#/admin/login" className="font-medium text-link hover:underline">Sign in</a>
         </p>
       </section>
     </main>

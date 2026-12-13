@@ -1,14 +1,34 @@
 import { useState, type FormEvent } from 'react'
-import { Button, Feedback, Input } from '../../../components/ui'
+import { Badge, Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { FaceVerificationModal } from '../components/FaceVerificationModal'
 import { errorMessage, getDeviceFingerprint } from '../utils'
 
-export function LoginPage() {
+export type PortalRole = 'ADMIN' | 'STAFF' | 'CLIENT'
+
+interface LoginPageProps {
+  portalRole: PortalRole
+}
+
+const portalContent: Record<PortalRole, { title: string; description: string }> = {
+  ADMIN: {
+    title: 'Admin Portal Sign In',
+    description: 'Manage your organization, financial operations, and security.',
+  },
+  STAFF: {
+    title: 'Staff Portal Sign In',
+    description: 'Access your operational billing and collections workspace.',
+  },
+  CLIENT: {
+    title: 'Client Portal Sign In',
+    description: 'View invoices, make payments, and use the billing assistant.',
+  },
+}
+
+export function LoginPage({ portalRole }: LoginPageProps) {
   const { setSession } = useAuth()
-  const [role, setRole] = useState<'ADMIN' | 'STAFF' | 'CLIENT'>('ADMIN')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [challengeToken, setChallengeToken] = useState('')
@@ -26,7 +46,7 @@ export function LoginPage() {
       const response = await api.post<AuthResponse>('/auth/login', {
         email,
         password,
-        role,
+        role: portalRole,
         deviceFingerprint: getDeviceFingerprint(),
         deviceName: navigator.userAgent.slice(0, 240),
         location: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -57,30 +77,11 @@ export function LoginPage() {
       <section className="w-full max-w-md rounded-card border border-border bg-surface p-8 shadow-sm">
         <div className="mb-7">
           <img src="/olgax-logo.png" alt="Olgax Logo" className="mb-4 h-8 w-8 object-contain rounded-input" />
-          <h1 className="text-2xl font-bold text-text">Welcome back</h1>
-          <p className="mt-1 text-sm text-muted">Sign in to your Olgax Invoice workspace.</p>
+          <div className="mb-3"><Badge status="neutral" label={`${portalRole} PORTAL`} /></div>
+          <h1 className="text-2xl font-bold text-text">{portalContent[portalRole].title}</h1>
+          <p className="mt-1 text-sm text-muted">{portalContent[portalRole].description}</p>
         </div>
         <form className="space-y-4" onSubmit={submit}>
-          <fieldset>
-            <legend className="mb-2 text-sm font-medium text-text">Sign in as</legend>
-            <div className="grid grid-cols-3 gap-2" role="group" aria-label="Select account role">
-              {([
-                ['ADMIN', 'Admin'],
-                ['STAFF', 'Staff'],
-                ['CLIENT', 'Client'],
-              ] as const).map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  variant={role === value ? 'primary' : 'secondary'}
-                  aria-pressed={role === value}
-                  onClick={() => setRole(value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
-          </fieldset>
           <Input label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
           <Input label="Password" type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           {error && <Feedback type="error" message={error} />}
@@ -99,8 +100,11 @@ export function LoginPage() {
           <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Signing in...">Sign in</Button>
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
-          <a href={`#/forgot-password?role=${role}`} className="hover:underline">Forgot password?</a>
-          <a href="#/register" className="hover:underline">Create organization</a>
+          <a href={`#/forgot-password?role=${portalRole}`} className="hover:underline">Forgot password?</a>
+          {portalRole === 'ADMIN' && <a href="#/register" className="hover:underline">Create organization</a>}
+        </div>
+        <div className="mt-5 border-t border-border pt-5 text-center text-sm text-link">
+          <a href="#/" className="hover:underline">← Switch Portal</a>
         </div>
       </section>
       <FaceVerificationModal

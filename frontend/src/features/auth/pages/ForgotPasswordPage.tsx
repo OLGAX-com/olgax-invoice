@@ -9,7 +9,7 @@ type ResetStep = 1 | 2 | 3
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const initialRole = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('role')
-  const [role, setRole] = useState<AccountRole>(
+  const [role] = useState<AccountRole>(
     initialRole === 'STAFF' || initialRole === 'CLIENT' ? initialRole : 'ADMIN',
   )
   const [step, setStep] = useState<ResetStep>(1)
@@ -95,7 +95,7 @@ export function ForgotPasswordPage() {
         newPassword,
       })
       setMessage(response.data.message)
-      window.location.hash = '/login'
+      window.location.hash = role === 'ADMIN' ? '/admin/login' : role === 'STAFF' ? '/staff/login' : '/portal/login'
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -135,7 +135,7 @@ export function ForgotPasswordPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">
             {step === 1
-              ? 'Select your account role and we will send a 6-digit OTP to your work email.'
+              ? `We will send a 6-digit OTP to your ${role.toLowerCase()} portal work email.`
               : step === 2
                 ? `Enter the 6-digit code sent to ${email}.`
                 : 'Choose a new password for your account.'}
@@ -144,26 +144,9 @@ export function ForgotPasswordPage() {
 
         {step === 1 && (
           <form className="space-y-4" onSubmit={requestOtp}>
-            <fieldset>
-              <legend className="mb-2 text-sm font-medium text-text">Account role</legend>
-              <div className="grid grid-cols-3 gap-2" role="group" aria-label="Select account role">
-                {([
-                  ['ADMIN', 'Admin'],
-                  ['STAFF', 'Staff'],
-                  ['CLIENT', 'Client'],
-                ] as const).map(([value, label]) => (
-                  <Button
-                    key={value}
-                    type="button"
-                    variant={role === value ? 'primary' : 'secondary'}
-                    aria-pressed={role === value}
-                    onClick={() => setRole(value)}
-                  >
-                    {label}
-                  </Button>
-                ))}
-              </div>
-            </fieldset>
+            <div className="rounded-input border border-border bg-canvas px-3.5 py-3 text-sm font-medium text-text">
+              {role} Portal
+            </div>
             <Input
               label="Work email"
               type="email"
@@ -240,7 +223,7 @@ export function ForgotPasswordPage() {
                 setStep(1)
               }}
             >
-              Change email or role
+              Change email
             </Button>
           </form>
         )}
@@ -289,7 +272,12 @@ export function ForgotPasswordPage() {
         )}
 
         <p className="mt-5 text-center text-sm text-muted">
-          <a href="#/login" className="font-medium text-link hover:underline">Back to sign in</a>
+          <a
+            href={`#/${role === 'ADMIN' ? 'admin' : role === 'STAFF' ? 'staff' : 'portal'}/login`}
+            className="font-medium text-link hover:underline"
+          >
+            Back to sign in
+          </a>
         </p>
       </section>
     </main>
