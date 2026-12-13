@@ -1,4 +1,4 @@
-{
+ {
   "name": "frontend",
   "private": true,
   "version": "0.0.0",
@@ -33,3 +33,4 @@
     "vite": "^8.4.0"
   }
 }
+
