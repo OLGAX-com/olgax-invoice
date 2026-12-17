@@ -5,5 +5,6 @@ public enum PaymentMethod {
     BANK,
     BANK_TRANSFER,
     STRIPE,
-    PAYPAL
+    PAYPAL,
+    PAYHERE
 }
