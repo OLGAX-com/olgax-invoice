@@ -11,7 +11,6 @@ import com.logicore.olgax.auth.repository.OrganizationRepository;
 import com.logicore.olgax.auth.repository.TrustedDeviceRepository;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.repository.ClientRepository;
-import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +59,8 @@ class AuthServicePasswordResetTest {
                 mock(RiskScoringService.class),
                 mock(FaceRecognitionService.class),
                 auditLogService,
-                emailOtpService);
+                emailOtpService, mock(AuthSessionService.class),
+                mock(com.logicore.olgax.common.security.CurrentUserAccess.class));
         when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.ADMIN))
                 .thenReturn(Optional.of(user));
         when(passwordEncoder.encode("new-password-value")).thenReturn("new-password-hash");
@@ -105,13 +105,26 @@ class AuthServicePasswordResetTest {
         when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
                 .thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
                 () -> authService.forgotPassword(new PasswordResetRequest(
                         user.getEmail(), RoleType.CLIENT, null, null)));
 
-        assertEquals("No CLIENT account found with this email.", exception.getMessage());
+        assertEquals("Reset request is invalid or expired", exception.getReason());
         verifyNoInteractions(emailOtpService);
+    }
+
+    @Test
+    void forgotPasswordFallsBackToTheOnlyAccountForAnEmail() {
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
+                .thenReturn(Optional.empty());
+        when(userRepository.findAllByEmailIgnoreCase(user.getEmail())).thenReturn(java.util.List.of(user));
+        when(emailOtpService.generateOtp()).thenReturn("123456");
+
+        authService.forgotPassword(new PasswordResetRequest(
+                user.getEmail(), RoleType.CLIENT, null, null));
+
+        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
     }
 
     @Test

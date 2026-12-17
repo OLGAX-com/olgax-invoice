@@ -27,6 +27,16 @@ Prerequisites: Java 17, Maven, Node.js 20+, npm, and a running MySQL 8 instance.
 
 On an empty database, the backend seeds a demo organization and sample billing, payment, expense, notification, and portal records. Set `DEMO_SEED_ENABLED=false` to disable the seeder. Demo credentials are listed below.
 
+### Upgrade an existing MySQL database
+
+Flyway creates the schema on an empty database. For an existing installation that was managed by Hibernate, take a backup and rehearse the upgrade on a restored copy. Enable `DB_BASELINE_ON_MIGRATE=true` for the first startup against the matching legacy schema. Flyway records version 1 and applies the migrations that follow it. Turn off the baseline flag after successful migration.
+
+Verify organization and account counts, portal links, invoice numbers, and payment balances against the backup. The migration account needs schema and trigger privileges. Hibernate validates the resulting schema at startup.
+
+Check that legacy user roles match the current ADMIN, MANAGER, and CLIENT roles. Review any older account mappings before upgrading. If issue-time billing details are unavailable, the migration snapshots the billing details present at upgrade.
+
+Online checkout is disabled by default. Set `PAYMENT_DEMO_CHECKOUT_ENABLED=true` to show the demo checkout preview. It leaves payment records and invoice balances unchanged. Staff and client invitation links are single-use and expire after 48 hours. Share them directly with the intended recipient.
+
 ## Run with Docker Compose
 
 Install Docker Desktop or Docker Engine with the Compose plugin, then run from the repository root:
@@ -37,7 +47,7 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). Nginx serves the single-page frontend and proxies `/api` requests to the backend. The backend is available at [http://localhost:8080](http://localhost:8080). MySQL data and uploaded receipt images persist in named Docker volumes.
 
-Compose starts MySQL 8 and waits for its health check before starting the backend. Local demo defaults are provided for convenience. Set `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` in the environment or a root `.env` file to enable email verification, and override `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `JWT_SECRET`, `PAYMENT_WEBHOOK_SECRET`, `AI_API_KEY`, and `DEMO_SEED_ENABLED` as appropriate.
+Compose starts MySQL 8 and waits for its health check before starting the backend. Local demo defaults are provided for convenience. Set `SPRING_MAIL_USERNAME` and `SPRING_MAIL_PASSWORD` in the environment or a root `.env` file to enable email verification, and override `MYSQL_ROOT_PASSWORD`, `MYSQL_DATABASE`, `JWT_SECRET`, `AI_API_KEY`, and `DEMO_SEED_ENABLED` as appropriate.
 
 To stop the stack:
 

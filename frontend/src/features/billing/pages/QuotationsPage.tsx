@@ -33,6 +33,12 @@ interface Quotation {
   validUntil: string | null
   status: 'DRAFT' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'CONVERTED'
   grandTotal: number
+  currency: string | null
+  expired: boolean
+  notes: string | null
+  selectedDiscountId: number | null
+  selectedTaxId: number | null
+  items: Array<{ pricingItemId: number | null; description: string; quantity: number; unitPrice: number }>
 }
 
 interface InvoiceResponse {
@@ -59,7 +65,9 @@ export function QuotationsPage() {
   const [validUntil, setValidUntil] = useState('')
   const [discountId, setDiscountId] = useState('')
   const [taxId, setTaxId] = useState('')
-  const [applyEarlyPaymentDiscount, setApplyEarlyPaymentDiscount] = useState(false)
+  const [editingId, setEditingId] = useState<number | null>(null)
+  const [accepting, setAccepting] = useState<Quotation | null>(null)
+  const [evidence, setEvidence] = useState('')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<DraftLine[]>(initialLines)
   const [pendingDuplicate, setPendingDuplicate] = useState<{ quotationId: number; invoiceNumber: string } | null>(null)
@@ -101,16 +109,31 @@ export function QuotationsPage() {
   }, [])
 
   const openNew = () => {
+    setEditingId(null)
     setSelectedClient('')
     setClientId(null)
     setIssueDate(new Date().toISOString().slice(0, 10))
     setValidUntil('')
     setDiscountId('')
     setTaxId('')
-    setApplyEarlyPaymentDiscount(false)
     setNotes('')
     setLines(initialLines())
     setError('')
+    setDialogOpen(true)
+  }
+
+  const openEdit = (quotation: Quotation) => {
+    setEditingId(quotation.id)
+    setSelectedClient(clientOption(quotation.clientName, quotation.clientId))
+    setClientId(quotation.clientId)
+    setIssueDate(quotation.issueDate)
+    setValidUntil(quotation.validUntil ?? '')
+    setDiscountId(String(quotation.selectedDiscountId ?? ''))
+    setTaxId(String(quotation.selectedTaxId ?? ''))
+    setNotes(quotation.notes ?? '')
+    setLines(quotation.items.map((item) => ({
+      ...item, key: crypto.randomUUID(), catalogItemName: catalog.find((entry) => entry.id === item.pricingItemId)?.name ?? '',
+    })))
     setDialogOpen(true)
   }
 
@@ -123,25 +146,59 @@ export function QuotationsPage() {
     setError('')
     setIsLoading(true)
     try {
-      await api.post('/quotations', {
+      const payload = {
         clientId,
         issueDate,
         validUntil: validUntil || null,
         discountId: discountId ? Number(discountId) : null,
         taxId: taxId ? Number(taxId) : null,
-        applyEarlyPaymentDiscount,
         notes,
         items: lines.map(({ pricingItemId, description, quantity, unitPrice }) => ({
           pricingItemId, description, quantity, unitPrice,
         })),
-      })
+      }
+      if (editingId) await api.put(`/quotations/${editingId}`, payload)
+      else await api.post('/quotations', payload)
       setDialogOpen(false)
       await loadData()
-      setMessage('Quotation created.')
+      setMessage(editingId ? 'Quotation draft saved.' : 'Quotation created.')
     } catch (requestError) {
       setError(billingErrorMessage(requestError))
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  const changeStatus = async (quotation: Quotation, status: 'SENT' | 'ACCEPTED' | 'REJECTED') => {
+    setError('')
+    setIsLoading(true)
+    try {
+      const endpoint = status === 'SENT' ? 'send' : status === 'ACCEPTED' ? 'accept' : 'reject'
+      await api.post(`/quotations/${quotation.id}/${endpoint}`, status === 'SENT'
+        ? undefined
+        : { status, evidence: status === 'ACCEPTED' ? evidence : null })
+      setAccepting(null)
+      setEvidence('')
+      await loadData()
+      setMessage(status === 'SENT' ? 'Sharing recorded.' : 'Client response recorded.')
+    } catch (requestError) {
+      setError(billingErrorMessage(requestError))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const downloadPdf = async (quotation: Quotation) => {
+    try {
+      const { data } = await api.get<Blob>(`/quotations/${quotation.id}/pdf`, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `${quotation.quotationNumber}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (requestError) {
+      setError(billingErrorMessage(requestError))
     }
   }
 
@@ -193,15 +250,29 @@ export function QuotationsPage() {
               <td className="px-4 py-3">{quotation.issueDate}</td>
               <td className="px-4 py-3">{quotation.validUntil ?? '—'}</td>
               <td className="px-4 py-3"><Badge status={quotation.status === 'CONVERTED' ? 'success' : quotation.status === 'REJECTED' ? 'error' : 'neutral'} label={quotation.status} /></td>
-              <td className="px-4 py-3">{money(quotation.grandTotal, currency)}</td>
+              <td className="px-4 py-3">{money(quotation.grandTotal, quotation.currency ?? currency)}</td>
               <td className="px-4 py-3">
-                {quotation.status !== 'CONVERTED' && <Button variant="secondary" isLoading={isLoading} onClick={() => void convertQuotation(quotation.id)}>Convert to invoice</Button>}
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="secondary" onClick={() => void downloadPdf(quotation)}>PDF</Button>
+                  {quotation.status === 'DRAFT' && <Button variant="secondary" onClick={() => openEdit(quotation)}>Edit</Button>}
+                  {quotation.status === 'DRAFT' && !quotation.expired && (
+                    <Button variant="secondary" isLoading={isLoading} onClick={() => void changeStatus(quotation, 'SENT')}>Record sharing</Button>
+                  )}
+                  {quotation.status === 'SENT' && !quotation.expired && <>
+                    <Button variant="secondary" onClick={() => { setEvidence(''); setAccepting(quotation) }}>Record acceptance</Button>
+                    <Button variant="secondary" isLoading={isLoading} onClick={() => void changeStatus(quotation, 'REJECTED')}>Record rejection</Button>
+                  </>}
+                  {quotation.status === 'ACCEPTED' && !quotation.expired && (
+                    <Button variant="secondary" isLoading={isLoading} onClick={() => void convertQuotation(quotation.id)}>Convert to invoice</Button>
+                  )}
+                  {quotation.expired && ['DRAFT', 'SENT', 'ACCEPTED'].includes(quotation.status) && <Badge label="Expired" status="warning" />}
+                </div>
               </td>
             </tr>
           ))}
         </DataTable>
       )}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} title="Create quotation" description="Items are priced on the server from your organization catalog.">
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} title={editingId ? 'Edit quotation' : 'Create quotation'} description="Items are priced on the server from your organization catalog.">
         <form className="max-h-[75vh] space-y-4 overflow-y-auto pr-1" onSubmit={submitQuotation}>
           <datalist id="quotation-clients">
             {clients.map((client) => <option key={client.id} value={clientOption(client.name, client.id)} label={client.email ?? ''} />)}
@@ -219,11 +290,19 @@ export function QuotationsPage() {
             <Input label="Discount rule ID (optional)" type="number" min={1} list="quotation-discounts" value={discountId} onChange={(event) => setDiscountId(event.target.value)} />
             <Input label="Tax rule ID (blank uses default)" type="number" min={1} list="quotation-taxes" value={taxId} onChange={(event) => setTaxId(event.target.value)} />
           </div>
-          <Input label="Apply early-payment incentive" type="checkbox" className="!h-4 !w-4 accent-primary" checked={applyEarlyPaymentDiscount} onChange={(event) => setApplyEarlyPaymentDiscount(event.target.checked)} />
           <LineItemsEditor items={catalog} lines={lines} onChange={setLines} />
           <Input label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />
           {error && <Feedback type="error" message={error} />}
           <Button type="submit" className="w-full" isLoading={isLoading}>Save quotation</Button>
+        </form>
+      </Dialog>
+      <Dialog open={accepting !== null} onOpenChange={(open) => { if (!open) setAccepting(null) }} title="Record client acceptance">
+        <form className="space-y-4" onSubmit={(event) => {
+          event.preventDefault()
+          if (accepting) void changeStatus(accepting, 'ACCEPTED')
+        }}>
+          <Input label="Accepted by and how" required maxLength={500} value={evidence} onChange={(event) => setEvidence(event.target.value)} />
+          <Button type="submit" isLoading={isLoading}>Save acceptance</Button>
         </form>
       </Dialog>
       <Dialog

@@ -27,11 +27,21 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     Optional<Invoice> findFirstByOrganizationIdAndHashSignature(Long organizationId, String hashSignature);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<Invoice> findByQuotationIdAndOrganizationId(Long quotationId, Long organizationId);
 
     List<Invoice> findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(Long organizationId, Long clientId);
 
     List<Invoice> findAllByOrganizationIdOrderByIssueDateDesc(Long organizationId);
+
+    @Query("""
+            select invoice.id from Invoice invoice
+            where invoice.organization.id = :organizationId and invoice.status in :statuses
+                and invoice.grandTotal > invoice.amountPaid
+            order by invoice.id
+            """)
+    List<Long> findOutstandingInvoiceIds(@Param("organizationId") Long organizationId,
+            @Param("statuses") Collection<Invoice.InvoiceStatus> statuses);
 
     List<Invoice> findAllByOrganizationIdAndClientIdAndStatusInOrderByIssueDateDesc(
             Long organizationId, Long clientId, Collection<Invoice.InvoiceStatus> statuses);
@@ -48,12 +58,14 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             where invoice.organization.id = :organizationId
               and (:status is null or invoice.status = :status)
               and (:clientId is null or invoice.client.id = :clientId)
+              and (:search is null or lower(invoice.invoiceNumber) like :search or lower(invoice.client.name) like :search)
             order by invoice.issueDate desc, invoice.id desc
             """)
     Page<Invoice> findOrganizationInvoices(
             @Param("organizationId") Long organizationId,
             @Param("status") Invoice.InvoiceStatus status,
             @Param("clientId") Long clientId,
+            @Param("search") String search,
             Pageable pageable);
 
     @Query("""

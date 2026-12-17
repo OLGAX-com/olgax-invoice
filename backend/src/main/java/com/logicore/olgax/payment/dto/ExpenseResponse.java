@@ -17,7 +17,12 @@ public record ExpenseResponse(
         BigDecimal ocrConfidenceScore,
         boolean requiresManualCheck,
         String notes,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        LocalDate paidOn,
+        String currency,
+        Long branchId,
+        Expense.ApprovalStatus approvalStatus,
+        Expense.PaymentStatus paymentStatus) {
 
     public static ExpenseResponse from(Expense expense) {
         return new ExpenseResponse(
@@ -31,6 +36,11 @@ public record ExpenseResponse(
                 expense.getOcrConfidenceScore(),
                 expense.isRequiresManualCheck(),
                 expense.getNotes(),
-                expense.getCreatedAt());
+                expense.getCreatedAt(),
+                expense.getPaidOn(),
+                expense.getCurrency(),
+                expense.getBranchId(),
+                expense.getApprovalStatus(),
+                expense.getPaymentStatus());
     }
 }

@@ -10,7 +10,8 @@ public record OrganizationResponse(
         String address,
         String taxId,
         String currency,
-        String bankDetails) {
+        String bankDetails,
+        String timezone) {
 
     public static OrganizationResponse from(Organization organization) {
         return new OrganizationResponse(
@@ -21,6 +22,7 @@ public record OrganizationResponse(
                 organization.getAddress(),
                 organization.getTaxId(),
                 organization.getCurrency(),
-                organization.getBankDetails());
+                organization.getBankDetails(),
+                organization.getTimezone());
     }
 }

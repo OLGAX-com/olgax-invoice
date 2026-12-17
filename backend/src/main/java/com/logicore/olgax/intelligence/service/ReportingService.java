@@ -51,6 +51,10 @@ public class ReportingService {
 
     @Transactional(readOnly = true)
     public FinancialReportResponse generate(String email, ReportType type, LocalDate from, LocalDate to) {
+        return generate(email, type, from, to, null);
+    }
+
+    public FinancialReportResponse generate(String email, ReportType type, LocalDate from, LocalDate to, Long branchId) {
         User actor = getActor(email);
         LocalDate start = from == null ? LocalDate.of(1970, 1, 1) : from;
         LocalDate end = to == null ? LocalDate.now() : to;
@@ -60,9 +64,9 @@ public class ReportingService {
         }
         Long organizationId = actor.getOrganization().getId();
         return switch (type) {
-            case INCOME_STATEMENT -> incomeStatement(organizationId, start, end);
-            case TAX_SUMMARY -> taxSummary(organizationId, start, end);
-            case AGING_REPORT -> agingReport(organizationId, start, end);
+            case INCOME_STATEMENT -> incomeStatement(organizationId, branchId, start, end);
+            case TAX_SUMMARY -> taxSummary(organizationId, branchId, start, end);
+            case AGING_REPORT -> agingReport(actor, end, branchId);
         };
     }
 
@@ -72,9 +76,9 @@ public class ReportingService {
             columns = new ArrayList<>(report.rows().get(0).keySet());
         } else {
             columns = switch (report.reportType()) {
-                case INCOME_STATEMENT -> List.of("month", "revenue", "expenses", "netIncome");
-                case TAX_SUMMARY -> List.of("taxLabel", "taxRate", "taxableSubtotal", "taxCollected");
-                case AGING_REPORT -> List.of("invoiceNumber", "clientName", "dueDate", "daysOverdue", "amountDue", "bucket");
+                case INCOME_STATEMENT -> List.of("month", "currency", "netReceipts", "paidExpenses", "netCash");
+                case TAX_SUMMARY -> List.of("currency", "taxLabel", "taxRate", "taxableSubtotal", "invoicedTax");
+                case AGING_REPORT -> List.of("invoiceNumber", "clientName", "dueDate", "daysOverdue", "amountDue", "bucket", "currency");
             };
         }
         StringBuilder csv = new StringBuilder();
@@ -92,132 +96,146 @@ public class ReportingService {
         return csv.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    private FinancialReportResponse incomeStatement(Long organizationId, LocalDate from, LocalDate to) {
-        Map<YearMonth, MonthlyTotals> monthly = new TreeMap<>();
+    private FinancialReportResponse incomeStatement(Long organizationId, Long branchId, LocalDate from, LocalDate to) {
+        Map<String, MonthlyTotals> monthly = new TreeMap<>();
         for (Payment payment : paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)) {
+            if (branchId != null && (payment.getBranchId() == null || !branchId.equals(payment.getBranchId()))) continue;
             LocalDate date = payment.getPaymentDate().toLocalDate();
             if (date.isBefore(from) || date.isAfter(to)) {
                 continue;
             }
-            if (isSettledOriginalPayment(payment)) {
-                monthly.computeIfAbsent(YearMonth.from(date), ignored -> new MonthlyTotals())
-                        .revenue = monthly.get(YearMonth.from(date)).revenue.add(payment.getAmount());
-            } else if (payment.getOriginalPayment() != null
-                    && payment.getStatus() == Payment.PaymentStatus.REFUNDED) {
-                monthly.computeIfAbsent(YearMonth.from(date), ignored -> new MonthlyTotals())
-                        .revenue = monthly.get(YearMonth.from(date)).revenue.subtract(payment.getAmount());
+            BigDecimal net = isSettledOriginalPayment(payment) ? payment.getAmount()
+                    : payment.getOriginalPayment() != null && payment.getStatus() == Payment.PaymentStatus.REFUNDED
+                            ? payment.getAmount().negate() : ZERO;
+            if (net.signum() != 0) {
+                String currency = currency(payment.getInvoice() == null ? null
+                        : payment.getInvoice().documentDetails().getIssuedCurrency());
+                monthly.computeIfAbsent(YearMonth.from(date) + "|" + currency, ignored -> new MonthlyTotals())
+                        .revenue = monthly.get(YearMonth.from(date) + "|" + currency).revenue.add(net);
             }
         }
-        for (Expense expense : expenseRepository.findAllByOrganizationIdAndExpenseDateBetweenOrderByExpenseDateDesc(
+        for (Expense expense : expenseRepository.findAllByOrganizationIdAndPaidOnBetweenOrderByPaidOnDesc(
                 organizationId, from, to)) {
-            YearMonth month = YearMonth.from(expense.getExpenseDate());
-            MonthlyTotals totals = monthly.computeIfAbsent(month, ignored -> new MonthlyTotals());
-            totals.expenses = totals.expenses.add(expense.getAmount());
+            if (branchId != null && !branchId.equals(expense.getBranchId())) continue;
+            String key = YearMonth.from(expense.getPaidOn()) + "|" + currency(expense.getCurrency());
+            MonthlyTotals value = monthly.computeIfAbsent(key, ignored -> new MonthlyTotals());
+            value.expenses = value.expenses.add(expense.getAmount());
         }
 
-        BigDecimal revenue = ZERO;
-        BigDecimal expenses = ZERO;
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (Map.Entry<YearMonth, MonthlyTotals> item : monthly.entrySet()) {
+        for (Map.Entry<String, MonthlyTotals> item : monthly.entrySet()) {
+            String[] dimensions = item.getKey().split("\\|", 2);
+            String currency = dimensions[1];
             MonthlyTotals value = item.getValue();
-            revenue = revenue.add(value.revenue);
-            expenses = expenses.add(value.expenses);
+            BigDecimal net = value.revenue.subtract(value.expenses);
+            totals.merge(currency + " net receipts", value.revenue, BigDecimal::add);
+            totals.merge(currency + " paid expenses", value.expenses, BigDecimal::add);
+            totals.merge(currency + " net cash", net, BigDecimal::add);
             Map<String, Object> row = new LinkedHashMap<>();
-            row.put("month", item.getKey().toString());
-            row.put("revenue", value.revenue);
-            row.put("expenses", value.expenses);
-            row.put("netIncome", value.revenue.subtract(value.expenses));
+            row.put("month", dimensions[0]);
+            row.put("currency", currency);
+            row.put("netReceipts", value.revenue);
+            row.put("paidExpenses", value.expenses);
+            row.put("netCash", net);
             rows.add(row);
         }
-        return new FinancialReportResponse(
-                ReportType.INCOME_STATEMENT,
-                LocalDateTime.now(),
-                rows,
-                linkedTotals("revenue", revenue, "expenses", expenses,
-                        "netIncome", revenue.subtract(expenses)));
+        return new FinancialReportResponse(ReportType.INCOME_STATEMENT, LocalDateTime.now(), rows, totals);
     }
 
-    private FinancialReportResponse taxSummary(Long organizationId, LocalDate from, LocalDate to) {
+    private FinancialReportResponse taxSummary(Long organizationId, Long branchId, LocalDate from, LocalDate to) {
         Map<String, TaxTotals> grouped = new TreeMap<>();
         for (Invoice invoice : invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId)) {
-            if (invoice.getIssueDate().isBefore(from)
-                    || invoice.getIssueDate().isAfter(to)
-                    || invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
-                    || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
+            if (branchId != null && !branchId.equals(invoice.getBranchId())) continue;
+            if (invoice.getIssueDate().isBefore(from) || invoice.getIssueDate().isAfter(to)
+                    || invoice.getIssuedAt() == null
+                    || (invoice.getVoidedAt() != null && !invoice.getVoidedAt().toLocalDate().isAfter(to))) {
                 continue;
             }
-            String label = invoice.getTaxLabel() == null || invoice.getTaxLabel().isBlank()
-                    ? "Tax" : invoice.getTaxLabel();
-            String rate = invoice.getTaxRate() == null
-                    ? "0" : invoice.getTaxRate().stripTrailingZeros().toPlainString();
-            String key = label + "|" + rate;
+            String label = invoice.getTaxLabel() == null || invoice.getTaxLabel().isBlank() ? "Tax" : invoice.getTaxLabel();
+            String rate = invoice.getTaxRate() == null ? "0" : invoice.getTaxRate().stripTrailingZeros().toPlainString();
+            String currency = currency(invoice.documentDetails().getIssuedCurrency());
+            String key = currency + "|" + rate + "|" + label;
             TaxTotals totals = grouped.computeIfAbsent(key, ignored -> new TaxTotals(label, invoice.getTaxRate()));
             totals.taxableSubtotal = totals.taxableSubtotal.add(
                     invoice.getSubtotal().subtract(invoice.getDiscountTotal()).max(ZERO));
-            totals.taxCollected = totals.taxCollected.add(invoice.getTaxTotal());
+            totals.invoicedTax = totals.invoicedTax.add(invoice.getTaxTotal());
         }
-        BigDecimal taxableSubtotal = ZERO;
-        BigDecimal taxCollected = ZERO;
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
         List<Map<String, Object>> rows = new ArrayList<>();
-        for (TaxTotals value : grouped.values()) {
-            taxableSubtotal = taxableSubtotal.add(value.taxableSubtotal);
-            taxCollected = taxCollected.add(value.taxCollected);
+        for (var group : grouped.entrySet()) {
+            String currency = group.getKey().split("\\|", 2)[0];
+            TaxTotals value = group.getValue();
+            totals.merge(currency + " taxable subtotal", value.taxableSubtotal, BigDecimal::add);
+            totals.merge(currency + " invoiced tax", value.invoicedTax, BigDecimal::add);
             Map<String, Object> row = new LinkedHashMap<>();
+            row.put("currency", currency);
             row.put("taxLabel", value.label);
             row.put("taxRate", value.rate == null ? BigDecimal.ZERO : value.rate);
             row.put("taxableSubtotal", value.taxableSubtotal);
-            row.put("taxCollected", value.taxCollected);
+            row.put("invoicedTax", value.invoicedTax);
             rows.add(row);
         }
-        return new FinancialReportResponse(
-                ReportType.TAX_SUMMARY,
-                LocalDateTime.now(),
-                rows,
-                linkedTotals("taxableSubtotal", taxableSubtotal, "taxCollected", taxCollected));
+        return new FinancialReportResponse(ReportType.TAX_SUMMARY, LocalDateTime.now(), rows, totals);
     }
 
-    private FinancialReportResponse agingReport(Long organizationId, LocalDate from, LocalDate to) {
-        LocalDate asOf = to.isAfter(LocalDate.now()) ? LocalDate.now() : to;
-        List<Map<String, Object>> rows = new ArrayList<>();
-        Map<String, BigDecimal> buckets = new LinkedHashMap<>();
-        buckets.put("0-30", ZERO);
-        buckets.put("31-60", ZERO);
-        buckets.put("61-90", ZERO);
-        buckets.put("90+", ZERO);
-        for (Invoice invoice : invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId)) {
-            if (invoice.getDueDate().isBefore(from)
-                    || !invoice.getDueDate().isBefore(asOf)
-                    || invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
-                    || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
-                    || invoice.getStatus() == Invoice.InvoiceStatus.PAID) {
+    private String currency(String value) {
+        return value == null || value.isBlank() ? "Unspecified" : value;
+    }
+
+    private FinancialReportResponse agingReport(User actor, LocalDate to, Long branchId) {
+        Long organizationId = actor.getOrganization().getId();
+        String timezone = actor.getOrganization().getTimezone();
+        var zone = timezone == null || timezone.isBlank() ? java.time.ZoneOffset.UTC : java.time.ZoneId.of(timezone);
+        LocalDate today = LocalDate.now(zone);
+        LocalDate asOf = to.isAfter(today) ? today : to;
+        var cutoff = asOf.plusDays(1).atStartOfDay(zone)
+                .withZoneSameInstant(java.time.ZoneOffset.UTC).toLocalDateTime();
+
+        Map<Long, BigDecimal> paidAtCutoff = new java.util.HashMap<>();
+        for (Payment payment : paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)) {
+            if (branchId != null && (payment.getBranchId() == null || !branchId.equals(payment.getBranchId()))) continue;
+            if (payment.getInvoice() == null || payment.getPaymentDate().toLocalDate().isAfter(asOf)) {
                 continue;
             }
-            BigDecimal amountDue = invoice.getGrandTotal().subtract(invoice.getAmountPaid()).max(ZERO);
+            if (isSettledOriginalPayment(payment)) {
+                paidAtCutoff.merge(payment.getInvoice().getId(), payment.getAmount(), BigDecimal::add);
+            } else if (payment.getOriginalPayment() != null && payment.getStatus() == Payment.PaymentStatus.REFUNDED) {
+                paidAtCutoff.merge(payment.getInvoice().getId(), payment.getAmount().negate(), BigDecimal::add);
+            }
+        }
+        List<Map<String, Object>> rows = new ArrayList<>();
+        Map<String, BigDecimal> totals = new LinkedHashMap<>();
+        for (Invoice invoice : invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId)) {
+            if (branchId != null && !branchId.equals(invoice.getBranchId())) continue;
+            if (invoice.getIssuedAt() == null || invoice.getIssueDate().isAfter(asOf)
+                    || (invoice.getVoidedAt() != null && invoice.getVoidedAt().isBefore(cutoff))) {
+                continue;
+            }
+            BigDecimal amountDue = invoice.getGrandTotal()
+                    .subtract(paidAtCutoff.getOrDefault(invoice.getId(), ZERO)).max(ZERO);
             if (amountDue.signum() <= 0) {
                 continue;
             }
             long daysOverdue = java.time.temporal.ChronoUnit.DAYS.between(invoice.getDueDate(), asOf);
-            String bucket = daysOverdue <= 30 ? "0-30"
-                    : daysOverdue <= 60 ? "31-60"
-                    : daysOverdue <= 90 ? "61-90" : "90+";
-            buckets.put(bucket, buckets.get(bucket).add(amountDue));
+            String bucket = daysOverdue <= 0 ? "Current" : daysOverdue <= 30 ? "1-30"
+                    : daysOverdue <= 60 ? "31-60" : daysOverdue <= 90 ? "61-90" : "90+";
+            var details = invoice.documentDetails();
+            String currency = details.getIssuedCurrency() == null ? "Unspecified" : details.getIssuedCurrency();
+            totals.merge(currency + " " + bucket, amountDue, BigDecimal::add);
+            totals.merge(currency + " total outstanding", amountDue, BigDecimal::add);
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("invoiceNumber", invoice.getInvoiceNumber());
-            row.put("clientName", invoice.getClient().getName());
+            row.put("clientName", details.getBilledName());
             row.put("dueDate", invoice.getDueDate());
-            row.put("daysOverdue", daysOverdue);
+            row.put("daysOverdue", Math.max(0, daysOverdue));
             row.put("amountDue", amountDue);
             row.put("bucket", bucket);
+            row.put("currency", currency);
             rows.add(row);
         }
         rows.sort(Comparator.comparingLong((Map<String, Object> row) -> (Long) row.get("daysOverdue")).reversed());
-        BigDecimal total = buckets.values().stream().reduce(ZERO, BigDecimal::add);
-        return new FinancialReportResponse(
-                ReportType.AGING_REPORT,
-                LocalDateTime.now(),
-                rows,
-                linkedTotals("0-30", buckets.get("0-30"), "31-60", buckets.get("31-60"),
-                        "61-90", buckets.get("61-90"), "90+", buckets.get("90+"), "totalOutstanding", total));
+        return new FinancialReportResponse(ReportType.AGING_REPORT, LocalDateTime.now(), rows, totals);
     }
 
     private boolean isSettledOriginalPayment(Payment payment) {
@@ -226,14 +244,6 @@ public class ReportingService {
                 && (payment.getStatus() == Payment.PaymentStatus.COMPLETED
                         || payment.getStatus() == Payment.PaymentStatus.PARTIAL
                         || payment.getStatus() == Payment.PaymentStatus.REFUNDED);
-    }
-
-    private Map<String, BigDecimal> linkedTotals(Object... values) {
-        Map<String, BigDecimal> totals = new LinkedHashMap<>();
-        for (int i = 0; i < values.length; i += 2) {
-            totals.put((String) values[i], ((BigDecimal) values[i + 1]).setScale(4, RoundingMode.HALF_UP));
-        }
-        return totals;
     }
 
     private void appendCsvRow(StringBuilder csv, List<String> values) {
@@ -281,7 +291,7 @@ public class ReportingService {
         private final String label;
         private final BigDecimal rate;
         private BigDecimal taxableSubtotal = ZERO;
-        private BigDecimal taxCollected = ZERO;
+        private BigDecimal invoicedTax = ZERO;
 
         private TaxTotals(String label, BigDecimal rate) {
             this.label = label;

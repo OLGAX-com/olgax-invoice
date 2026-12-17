@@ -1,7 +1,7 @@
 package com.logicore.olgax.auth.service;
 
 import com.logicore.olgax.auth.dto.AuditSummaryResponse;
-import com.logicore.olgax.auth.dto.InviteUserRequest;
+import com.logicore.olgax.auth.dto.BranchResponse;
 import com.logicore.olgax.auth.dto.OrganizationResponse;
 import com.logicore.olgax.auth.dto.OrganizationUpdateRequest;
 import com.logicore.olgax.auth.dto.RoleUpdateRequest;
@@ -10,9 +10,9 @@ import com.logicore.olgax.auth.entity.RoleType;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
+import com.logicore.olgax.common.security.CurrentUserAccess;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -24,16 +24,16 @@ import java.util.List;
 public class OrganizationService {
 
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
+    private final CurrentUserAccess currentUserAccess;
 
     public OrganizationService(
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            CurrentUserAccess currentUserAccess) {
         this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
         this.auditLogService = auditLogService;
+        this.currentUserAccess = currentUserAccess;
     }
 
     @Transactional(readOnly = true)
@@ -50,6 +50,23 @@ public class OrganizationService {
         organization.setTaxId(normalize(request.taxId()));
         organization.setCurrency(normalize(request.currency()));
         organization.setBankDetails(normalize(request.bankDetails()));
+        if (request.email() != null) {
+            organization.setEmail(normalize(request.email()));
+        }
+        if (request.phone() != null) {
+            organization.setPhone(normalize(request.phone()));
+        }
+        if (request.address() != null) {
+            organization.setAddress(normalize(request.address()));
+        }
+        if (request.timezone() != null) {
+            String timezone = normalize(request.timezone());
+            try {
+                organization.setTimezone(timezone == null ? null : java.time.ZoneId.of(timezone).getId());
+            } catch (java.time.DateTimeException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Enter a valid business timezone");
+            }
+        }
         auditLogService.record(
                 "ORG_UPDATED", actor, "Organization", organization.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
@@ -58,34 +75,18 @@ public class OrganizationService {
 
     @Transactional(readOnly = true)
     public List<UserResponse> getUsers(String email) {
-        User actor = getUser(email);
+        User actor = requireAdmin(email);
         return userRepository.findAllByOrganizationIdOrderByFullNameAsc(actor.getOrganization().getId())
                 .stream().map(UserResponse::from).toList();
     }
 
-    @Transactional
-    public UserResponse inviteUser(String email, InviteUserRequest request, String ipAddress) {
-        User actor = requireAdmin(email);
-        if (request.role() != RoleType.MANAGER) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invited users must be MANAGER");
-        }
-        String invitedEmail = request.email().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCaseAndRole(invitedEmail, request.role())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "An account with this email and role already exists");
-        }
-        User invited = userRepository.save(User.create(
-                actor.getOrganization(),
-                request.fullName().trim(),
-                invitedEmail,
-                passwordEncoder.encode(request.temporaryPassword()),
-                null,
-                request.role()));
-        invited.setEmailVerified(true);
-        auditLogService.record(
-                "USER_INVITED", actor, "User", invited.getId().toString(),
-                ipAddress, null, null, "SUCCESS");
-        return UserResponse.from(invited);
+    @Transactional(readOnly = true)
+    public List<BranchResponse> getBranches(String email) {
+        User actor = currentUserAccess.requireOrganizationStaff(email);
+        return currentUserAccess.permittedBranches(actor, actor.getOrganization().getId())
+                .stream()
+                .map(BranchResponse::from)
+                .toList();
     }
 
     @Transactional
@@ -99,10 +100,8 @@ public class OrganizationService {
                         userId, actor.getOrganization().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", "id", userId));
         RoleType oldRole = target.getRole();
-        if (oldRole != request.role()
-                && userRepository.existsByEmailIgnoreCaseAndRole(target.getEmail(), request.role())) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "An account with this email and role already exists");
+        if (oldRole != RoleType.MANAGER) {
+            throw new AccessDeniedException("Only existing staff accounts can be edited here");
         }
         target.setRole(request.role());
         auditLogService.record(
@@ -114,7 +113,7 @@ public class OrganizationService {
     @Transactional(readOnly = true)
     public AuditSummaryResponse getAuditLogs(
             String email, String action, LocalDate from, LocalDate to, int page, int size) {
-        User actor = getUser(email);
+        User actor = requireAdmin(email);
         return auditLogService.summary(actor.getOrganization().getId(), action, from, to, page, size);
     }
 
@@ -127,8 +126,7 @@ public class OrganizationService {
     }
 
     private User getUser(String email) {
-        return userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
+        return currentUserAccess.requireOrganizationStaff(email);
     }
 
     private String normalize(String value) {

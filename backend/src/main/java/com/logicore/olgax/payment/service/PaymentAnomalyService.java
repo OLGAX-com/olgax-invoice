@@ -52,6 +52,7 @@ public class PaymentAnomalyService {
         }
 
         switch (payment.getInvoice().getStatus()) {
+            case DRAFT -> reasons.add("The linked invoice has not been issued");
             case PAID -> reasons.add("The linked invoice is already paid");
             case CANCELLED -> reasons.add("The linked invoice has been cancelled");
             default -> {
@@ -74,12 +75,14 @@ public class PaymentAnomalyService {
     }
 
     public void createAlert(Payment payment, User actor, String message) {
-        alertRepository.save(NotificationAlert.create(
+        var alert = NotificationAlert.create(
                 payment.getOrganization(),
                 actor,
-                payment.getInvoice() == null ? null : payment.getInvoice().getClient(),
+                null,
                 NotificationAlert.AlertType.ANOMALY_ALERT,
                 "Payment anomaly detected",
-                message));
+                message);
+        alert.setInvoice(payment.getInvoice());
+        alertRepository.save(alert);
     }
 }

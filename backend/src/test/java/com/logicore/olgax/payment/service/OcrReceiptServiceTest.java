@@ -52,7 +52,8 @@ class OcrReceiptServiceTest {
                 "file", "Corner_Market_54.25.png", "image/png", image);
         Path receiptDirectory = tempDirectory.resolve("uploads").resolve("receipts");
         OcrReceiptService service = new OcrReceiptService(
-                userRepository, expenseRepository, receiptDirectory.toString(), "");
+                userRepository, expenseRepository, org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class),
+                receiptDirectory.toString(), "");
 
         OcrExtractionResponse result = service.extract("staff@example.test", upload);
 

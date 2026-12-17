@@ -42,7 +42,8 @@ class AuthServiceEmailVerificationTest {
                 mock(RiskScoringService.class),
                 mock(FaceRecognitionService.class),
                 mock(AuditLogService.class),
-                mock(EmailOtpService.class));
+                mock(EmailOtpService.class), mock(AuthSessionService.class),
+                mock(com.logicore.olgax.common.security.CurrentUserAccess.class));
         User user = User.create(
                 Organization.create("Olgax", "admin@example.test", null, "USD"),
                 "Administrator",

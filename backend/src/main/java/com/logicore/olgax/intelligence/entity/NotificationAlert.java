@@ -1,8 +1,12 @@
 package com.logicore.olgax.intelligence.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+
 import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.billing.entity.Client;
+import com.logicore.olgax.billing.entity.Invoice;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -21,8 +25,10 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "notification_alerts")
 @Getter
 @Setter
@@ -51,6 +57,17 @@ public class NotificationAlert {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "client_id")
     private Client client;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "invoice_id")
+    private Invoice invoice;
+
+    private LocalDate reminderDate;
+
+    public boolean isVisibleToClient() {
+        return user == null && invoice != null && invoice.isVisibleInPortal()
+                && client != null && client.getId().equals(invoice.getClient().getId());
+    }
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)

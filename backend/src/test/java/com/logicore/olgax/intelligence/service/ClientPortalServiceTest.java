@@ -70,6 +70,7 @@ class ClientPortalServiceTest {
         when(clientRepository.findByPortalUserIdAndOrganizationId(7L, 40L)).thenReturn(Optional.of(client));
         when(client.getOrganization()).thenReturn(organization);
         when(client.getId()).thenReturn(90L);
+        when(client.isActive()).thenReturn(true);
     }
 
     @Test
@@ -77,11 +78,22 @@ class ClientPortalServiceTest {
         byte[] pdf = new byte[] { 1, 2, 3 };
         when(invoiceRepository.findByIdAndOrganizationIdAndClientId(501L, 40L, 90L))
                 .thenReturn(Optional.of(invoice));
+        when(invoice.isVisibleInPortal()).thenReturn(true);
         when(invoicePdfService.generate(invoice)).thenReturn(pdf);
 
         byte[] result = service.invoicePdf("client@example.test", 501L);
 
         assertArrayEquals(pdf, result);
         verify(invoiceRepository).findByIdAndOrganizationIdAndClientId(501L, 40L, 90L);
+    }
+
+    @Test
+    void draftOrUnpublishedPdfIsUnavailableEvenToItsClient() {
+        when(invoiceRepository.findByIdAndOrganizationIdAndClientId(501L, 40L, 90L))
+                .thenReturn(Optional.of(invoice));
+
+        org.junit.jupiter.api.Assertions.assertThrows(com.logicore.olgax.common.exception.ResourceNotFoundException.class,
+                () -> service.invoicePdf("client@example.test", 501L));
+        org.mockito.Mockito.verifyNoInteractions(invoicePdfService);
     }
 }

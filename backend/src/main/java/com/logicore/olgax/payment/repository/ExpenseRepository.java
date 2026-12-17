@@ -14,6 +14,14 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
 
     boolean existsByOrganizationIdAndReceiptImageUrl(Long organizationId, String receiptImageUrl);
 
+    boolean existsByOrganizationIdAndBranchIdAndReceiptImageUrl(Long organizationId, Long branchId, String receiptImageUrl);
+
+    @Query(value = """
+            SELECT COUNT(*) FROM expenses
+                WHERE organization_id = :organizationId AND receipt_image_url = :receiptImageUrl
+            """, nativeQuery = true)
+    long countReceiptReferencesAcrossBranches(Long organizationId, String receiptImageUrl);
+
     List<Expense> findAllByOrganizationIdOrderByExpenseDateDesc(Long organizationId);
 
     List<Expense> findAllByOrganizationIdAndCategoryIgnoreCaseOrderByExpenseDateDesc(
@@ -22,6 +30,9 @@ public interface ExpenseRepository extends JpaRepository<Expense, Long> {
     List<Expense> findAllByOrganizationIdAndRequiresManualCheckTrueOrderByExpenseDateDesc(Long organizationId);
 
     List<Expense> findAllByOrganizationIdAndExpenseDateBetweenOrderByExpenseDateDesc(
+            Long organizationId, LocalDate from, LocalDate to);
+
+    List<Expense> findAllByOrganizationIdAndPaidOnBetweenOrderByPaidOnDesc(
             Long organizationId, LocalDate from, LocalDate to);
 
     @Query("""

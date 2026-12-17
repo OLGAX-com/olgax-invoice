@@ -12,6 +12,7 @@ const blankPayload: ExpensePayload = {
   vendor: '',
   amount: 0,
   expenseDate: new Date().toISOString().slice(0, 10),
+  paid: true,
   category: 'General',
   receiptImageUrl: null,
   ocrRawText: null,
@@ -81,6 +82,8 @@ export function ExpensesPage() {
       vendor: expense.vendor,
       amount: Number(expense.amount),
       expenseDate: expense.expenseDate,
+      paid: expense.paidOn !== null,
+      paidOn: expense.paidOn,
       category: expense.category,
       receiptImageUrl: expense.receiptImageUrl,
       ocrRawText: expense.ocrRawText,
@@ -165,13 +168,25 @@ export function ExpensesPage() {
             : 'Try a different search term.'}
         />
       ) : (
-        <DataTable headers={['Date', 'Vendor', 'Category', 'Amount', 'OCR review', 'Actions']}>
+        <DataTable headers={['Date', 'Vendor', 'Category', 'Amount', 'Approval', 'Payment', 'OCR review', 'Actions']}>
           {filteredExpenses.map((expense) => (
             <tr key={expense.id}>
-              <td className="px-4 py-3">{expense.expenseDate}</td>
+              <td className="px-4 py-3">
+                <div>{expense.expenseDate}</div>
+                <div className="text-xs text-muted">{expense.paidOn ? `Paid ${expense.paidOn}` : 'Unpaid'}</div>
+              </td>
               <td className="px-4 py-3 font-medium">{expense.vendor}</td>
               <td className="px-4 py-3"><Badge status="neutral" label={expense.category} /></td>
               <td className="px-4 py-3">{money(expense.amount, currency)}</td>
+              <td className="px-4 py-3">
+                <Badge
+                  status={expense.approvalStatus === 'APPROVED' ? 'success' : expense.approvalStatus === 'REJECTED' ? 'error' : expense.approvalStatus === 'PENDING_APPROVAL' ? 'warning' : 'neutral'}
+                  label={expense.approvalStatus?.replaceAll('_', ' ') ?? 'NOT REQUIRED'}
+                />
+              </td>
+              <td className="px-4 py-3">
+                <Badge status={expense.paymentStatus === 'PAID' ? 'success' : 'warning'} label={expense.paymentStatus ?? (expense.paidOn ? 'PAID' : 'UNPAID')} />
+              </td>
               <td className="px-4 py-3">
                 {expense.requiresManualCheck
                   ? <Badge status="warning" label="Manual check" />
@@ -209,6 +224,10 @@ export function ExpensesPage() {
           <Input label="Vendor" value={form.vendor} onChange={(event) => setForm({ ...form, vendor: event.target.value })} required maxLength={200} />
           <Input label="Amount" type="number" min="0.01" step="0.01" value={form.amount || ''} onChange={(event) => setForm({ ...form, amount: Number(event.target.value) })} required />
           <Input label="Expense date" type="date" value={form.expenseDate} onChange={(event) => setForm({ ...form, expenseDate: event.target.value })} required />
+          <Input label="Already paid" type="checkbox" className="!h-4 !w-4 accent-primary"
+            checked={form.paid ?? true} onChange={(event) => setForm({ ...form, paid: event.target.checked })} />
+          {form.paid && <Input label="Payment date" type="date" value={form.paidOn ?? ''}
+            onChange={(event) => setForm({ ...form, paidOn: event.target.value || null })} />}
           <Input label="Category" list="manual-expense-categories" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} required />
           <datalist id="manual-expense-categories">{categories.map((category) => <option key={category} value={category} />)}</datalist>
           <Input label="Notes" value={form.notes ?? ''} onChange={(event) => setForm({ ...form, notes: event.target.value || null })} maxLength={10000} />

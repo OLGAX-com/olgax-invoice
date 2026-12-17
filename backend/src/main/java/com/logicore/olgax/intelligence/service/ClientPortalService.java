@@ -17,6 +17,7 @@ import com.logicore.olgax.payment.dto.GatewayCheckoutResponse;
 import com.logicore.olgax.payment.entity.Payment;
 import com.logicore.olgax.payment.repository.PaymentRepository;
 import com.logicore.olgax.payment.service.PaymentService;
+import com.logicore.olgax.payment.service.PaymentReceiptPdf;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Objects;
 
 @Service
 public class ClientPortalService {
@@ -53,15 +56,13 @@ public class ClientPortalService {
     @Transactional(readOnly = true)
     public PortalDashboardResponse dashboard(String email) {
         Client client = resolveClient(email);
-        Long organizationId = client.getOrganization().getId();
-        List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(
-                organizationId, client.getId());
-        List<Payment> payments = paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
-                organizationId, client.getId());
+        List<Invoice> invoices = ownInvoices(client);
+        List<Payment> payments = ownPayments(client);
 
         BigDecimal totalInvoiced = BigDecimal.ZERO;
         BigDecimal totalPaid = BigDecimal.ZERO;
         BigDecimal outstanding = BigDecimal.ZERO;
+        var balances = new LinkedHashMap<String, PortalDashboardResponse.CurrencyBalance>();
         List<PortalInvoiceDto> portalInvoices = invoices.stream()
                 .map(invoice -> new PortalInvoiceDto(
                         invoice.getId(),
@@ -71,16 +72,24 @@ public class ClientPortalService {
                         invoice.getStatus(),
                         invoice.getGrandTotal(),
                         invoice.getAmountPaid(),
-                        amountDue(invoice)))
+                        amountDue(invoice), invoice.documentDetails().getIssuedCurrency()))
                 .toList();
         for (Invoice invoice : invoices) {
             if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
                     || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
                 continue;
             }
-            totalInvoiced = totalInvoiced.add(invoice.getGrandTotal());
-            totalPaid = totalPaid.add(invoice.getAmountPaid());
-            outstanding = outstanding.add(amountDue(invoice));
+            String currency = invoice.documentDetails().getIssuedCurrency();
+            var entry = new PortalDashboardResponse.CurrencyBalance(currency, invoice.getGrandTotal(),
+                    invoice.getAmountPaid(), invoice.outstanding());
+            balances.merge(currency, entry, (first, second) -> new PortalDashboardResponse.CurrencyBalance(
+                    currency, first.invoiced().add(second.invoiced()), first.paid().add(second.paid()),
+                    first.outstanding().add(second.outstanding())));
+            if (Objects.equals(currency, client.getOrganization().getCurrency())) {
+                totalInvoiced = totalInvoiced.add(invoice.getGrandTotal());
+                totalPaid = totalPaid.add(invoice.getAmountPaid());
+                outstanding = outstanding.add(invoice.outstanding());
+            }
         }
         List<PortalPaymentDto> portalPayments = payments.stream()
                 .map(payment -> new PortalPaymentDto(
@@ -90,10 +99,11 @@ public class ClientPortalService {
                         payment.getAmount(),
                         payment.getPaymentDate(),
                         payment.getPaymentMethod(),
-                        payment.getStatus()))
+                        payment.getStatus(), payment.getInvoice().documentDetails().getIssuedCurrency()))
                 .toList();
         return new PortalDashboardResponse(
-                client.getName(), totalInvoiced, totalPaid, outstanding, portalInvoices, portalPayments);
+                client.getName(), totalInvoiced, totalPaid, outstanding, portalInvoices, portalPayments,
+                paymentService.isDemoCheckoutEnabled(), List.copyOf(balances.values()));
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +111,18 @@ public class ClientPortalService {
         Client client = resolveClient(email);
         Invoice invoice = getClientInvoice(client, invoiceId);
         return invoicePdfService.generate(invoice);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] receipt(String identity, Long id) {
+        Client client = resolveClient(identity);
+        Payment payment = paymentRepository.findByIdAndOrganizationId(id, client.getOrganization().getId())
+                .filter(entry -> entry.getInvoice() != null)
+                .filter(entry -> client.getId().equals(entry.getInvoice().getClient().getId()))
+                .filter(entry -> entry.getInvoice().isVisibleInPortal())
+                .filter(PaymentReceiptPdf::isConfirmed)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", id));
+        return PaymentReceiptPdf.generate(payment);
     }
 
     @Transactional
@@ -125,24 +147,31 @@ public class ClientPortalService {
         }
         return clientRepository.findByPortalUserIdAndOrganizationId(
                         actor.getId(), actor.getOrganization().getId())
+                .filter(Client::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Client portal profile", "userId", actor.getId()));
     }
 
     @Transactional(readOnly = true)
     public List<Invoice> ownInvoices(Client client) {
         return invoiceRepository.findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(
-                client.getOrganization().getId(), client.getId());
+                client.getOrganization().getId(), client.getId()).stream()
+                .filter(Invoice::isVisibleInPortal)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<Payment> ownPayments(Client client) {
         return paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
-                client.getOrganization().getId(), client.getId());
+                client.getOrganization().getId(), client.getId()).stream()
+                .filter(payment -> payment.getInvoice().isVisibleInPortal())
+                .filter(PaymentReceiptPdf::isConfirmed)
+                .toList();
     }
 
     private Invoice getClientInvoice(Client client, Long invoiceId) {
         return invoiceRepository.findByIdAndOrganizationIdAndClientId(
                         invoiceId, client.getOrganization().getId(), client.getId())
+                .filter(Invoice::isVisibleInPortal)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", invoiceId));
     }
 

@@ -4,6 +4,7 @@ import com.logicore.olgax.billing.entity.Quotation;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 
 public record QuotationResponse(
@@ -22,5 +23,11 @@ public record QuotationResponse(
         BigDecimal taxTotal,
         BigDecimal grandTotal,
         String notes,
-        List<LineItemResponse> items) {
+        List<LineItemResponse> items,
+        Long selectedDiscountId,
+        Long selectedTaxId,
+        boolean expired,
+        LocalDateTime acceptedAt,
+        String acceptanceEvidence,
+        String currency) {
 }

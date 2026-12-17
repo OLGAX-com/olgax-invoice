@@ -17,6 +17,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
         if (emailOrIdentity == null) {
             return Optional.empty();
         }
+        if (emailOrIdentity.startsWith("user:")) {
+            try {
+                return findById(Long.parseLong(emailOrIdentity.substring("user:".length())));
+            } catch (NumberFormatException exception) {
+                return Optional.empty();
+            }
+        }
         int separator = emailOrIdentity.lastIndexOf(':');
         if (separator > 0) {
             try {

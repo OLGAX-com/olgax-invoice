@@ -30,6 +30,8 @@ export interface Expense {
   vendor: string
   amount: number
   expenseDate: string
+  paidOn: string | null
+  currency: string | null
   category: string
   receiptImageUrl: string | null
   ocrRawText: string | null
@@ -37,6 +39,9 @@ export interface Expense {
   requiresManualCheck: boolean
   notes: string | null
   createdAt: string
+  branchId: number | null
+  approvalStatus: 'NOT_REQUIRED' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
+  paymentStatus: 'PAID' | 'UNPAID'
 }
 
 export interface OcrExtraction {
@@ -54,6 +59,8 @@ export interface ExpensePayload {
   vendor: string
   amount: number
   expenseDate: string
+  paid?: boolean
+  paidOn?: string | null
   category: string
   receiptImageUrl: string | null
   ocrRawText: string | null
@@ -61,4 +68,6 @@ export interface ExpensePayload {
   requiresManualCheck: boolean
   reviewed: boolean
   notes: string | null
+  branchId?: number | null
+  approvalStatus?: 'NOT_REQUIRED' | 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED'
 }

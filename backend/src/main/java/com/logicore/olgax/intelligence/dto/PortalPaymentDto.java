@@ -12,5 +12,6 @@ public record PortalPaymentDto(
         BigDecimal amount,
         LocalDateTime paymentDate,
         Payment.PaymentMethod paymentMethod,
-        Payment.PaymentStatus status) {
+        Payment.PaymentStatus status,
+        String currency) {
 }

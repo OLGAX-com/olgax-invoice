@@ -7,10 +7,11 @@ import { AiQueryAssistant } from '../components/AiQueryAssistant'
 import type { PortalDashboard } from '../types'
 
 interface CheckoutResponse {
-  checkoutUrl: string
   gatewayReference: string
   provider: 'STRIPE' | 'PAYPAL'
   amount: number
+  currency: string | null
+  demo: boolean
 }
 
 function invoiceStatus(status: string): 'success' | 'warning' | 'error' | 'neutral' {
@@ -65,6 +66,21 @@ export function ClientPortalPage() {
     }
   }
 
+  const downloadReceipt = async (paymentId: number) => {
+    setError('')
+    try {
+      const { data } = await api.get<Blob>(`/portal/payments/${paymentId}/receipt`, { responseType: 'blob' })
+      const url = URL.createObjectURL(data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `receipt-${paymentId}.pdf`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (requestError) {
+      setError(billingErrorMessage(requestError))
+    }
+  }
+
   return (
     <div className="space-y-6">
       <SectionHeading title={`Welcome, ${dashboard?.clientName ?? user?.fullName ?? 'Client'}`}
@@ -73,26 +89,28 @@ export function ClientPortalPage() {
       {!dashboard && !error && <p className="text-sm text-muted">Loading your portal...</p>}
       {dashboard && (
         <>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <MetricCard label="Total invoiced" value={money(dashboard.totalInvoiced, currency)} />
-            <MetricCard label="Total paid" value={money(dashboard.totalPaid, currency)} />
-            <MetricCard label="Outstanding balance" value={money(dashboard.outstandingBalance, currency)} />
-          </div>
+          {dashboard.balances.map((balance) => (
+            <div key={balance.currency ?? 'unspecified'} className="grid gap-4 sm:grid-cols-3">
+              <MetricCard label="Total invoiced" value={money(balance.invoiced, balance.currency ?? currency)} />
+              <MetricCard label="Total paid" value={money(balance.paid, balance.currency ?? currency)} />
+              <MetricCard label="Outstanding balance" value={money(balance.outstanding, balance.currency ?? currency)} />
+            </div>
+          ))}
 
           <section className="space-y-3">
             <h2 className="font-semibold text-text">Your invoices</h2>
-            <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium text-text">
-              Test payment provider
+            {dashboard.demoCheckoutEnabled && <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium text-text">
+              Demo payment provider
               <select value={checkoutProvider} onChange={(event) => setCheckoutProvider(event.target.value as 'STRIPE' | 'PAYPAL')}
                 className="h-[45px] rounded-input border border-border bg-surface px-3.5 text-sm">
                 <option value="STRIPE">Stripe</option>
                 <option value="PAYPAL">PayPal</option>
               </select>
-            </label>
+            </label>}
             {dashboard.invoices.length
               ? <DataTable headers={['Invoice', 'Issued', 'Due date', 'Status', 'Total', 'Balance', 'Actions']}>
                 {dashboard.invoices.map((invoice) => {
-                  const canPay = invoice.amountDue > 0
+                  const canPay = dashboard.demoCheckoutEnabled && invoice.amountDue > 0
                     && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
                   return (
                     <tr key={invoice.id}>
@@ -100,13 +118,13 @@ export function ClientPortalPage() {
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.issueDate}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.dueDate}</td>
                       <td className="px-4 py-3"><Badge status={invoiceStatus(invoice.status)} label={invoice.status} /></td>
-                      <td className="px-4 py-3">{money(invoice.grandTotal, currency)}</td>
-                      <td className="px-4 py-3">{money(invoice.amountDue, currency)}</td>
+                      <td className="px-4 py-3">{money(invoice.grandTotal, invoice.currency ?? currency)}</td>
+                      <td className="px-4 py-3">{money(invoice.amountDue, invoice.currency ?? currency)}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-2">
                           <Button variant="secondary" className="h-9 px-3" onClick={() => void downloadPdf(invoice.id)}>PDF</Button>
                           {canPay && <Button className="h-9 px-3" isLoading={loadingInvoice === invoice.id}
-                            onClick={() => void startCheckout(invoice.id)}>Pay online</Button>}
+                            onClick={() => void startCheckout(invoice.id)}>Demo checkout</Button>}
                         </div>
                       </td>
                     </tr>
@@ -119,7 +137,7 @@ export function ClientPortalPage() {
           <section className="space-y-3">
             <h2 className="font-semibold text-text">Payment history</h2>
             {dashboard.payments.length
-              ? <DataTable headers={['Invoice', 'Date', 'Method', 'Status', 'Amount']}>
+              ? <DataTable headers={['Invoice', 'Date', 'Method', 'Status', 'Amount', 'Receipt']}>
                 {dashboard.payments.map((payment) => (
                   <tr key={payment.id}>
                     <td className="px-4 py-3 font-medium">{payment.invoiceNumber}</td>
@@ -128,7 +146,10 @@ export function ClientPortalPage() {
                     <td className="px-4 py-3"><Badge
                       status={payment.status === 'COMPLETED' ? 'success' : payment.status === 'PENDING' ? 'warning' : 'neutral'}
                       label={payment.status} /></td>
-                    <td className="px-4 py-3">{money(payment.amount, currency)}</td>
+                    <td className="px-4 py-3">{money(payment.amount, payment.currency ?? currency)}</td>
+                    <td className="px-4 py-3">
+                      <Button variant="secondary" onClick={() => void downloadReceipt(payment.id)}>PDF receipt</Button>
+                    </td>
                   </tr>
                 ))}
               </DataTable>
@@ -140,15 +161,12 @@ export function ClientPortalPage() {
       )}
 
       <Dialog open={checkout !== null} onOpenChange={(open) => { if (!open) setCheckout(null) }}
-        title="Test checkout created" description="This simulated checkout has not charged your payment method.">
+        title="Demo checkout" description="This preview shows the checkout amount. Your balance stays the same.">
         {checkout && (
           <div className="space-y-4">
-            <Callout title={`${checkout.provider} test payment`}>
-              Amount: {money(checkout.amount, currency)}. Reference: {checkout.gatewayReference}.
+            <Callout title={`${checkout.provider} demo`}>
+              Amount: {money(checkout.amount, checkout.currency ?? currency)}. Reference: {checkout.gatewayReference}.
             </Callout>
-            <a className="break-all text-sm text-link underline" href={checkout.checkoutUrl} target="_blank" rel="noreferrer">
-              Open checkout URL
-            </a>
             <Button variant="secondary" onClick={() => setCheckout(null)}>Close</Button>
           </div>
         )}

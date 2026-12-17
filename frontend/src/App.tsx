@@ -3,6 +3,8 @@ import { AppShell } from './components/layout/AppShell'
 import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './context/useAuth'
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
+import { AcceptInvitationPage } from './features/auth/pages/AcceptInvitationPage'
+import { ClientRegisterPage } from './features/auth/pages/ClientRegisterPage'
 import { LoginPage } from './features/auth/pages/LoginPage'
 import { OrganizationSettingsPage } from './features/auth/pages/OrganizationSettingsPage'
 import { PortalGatewayPage } from './features/auth/pages/PortalGatewayPage'
@@ -25,7 +27,7 @@ import { NotificationsPage } from './features/intelligence/pages/NotificationsPa
 import { ReportsPage } from './features/intelligence/pages/ReportsPage'
 import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
 
-const publicPaths = ['/', '/login', '/admin/login', '/portal/login', '/register', '/forgot-password']
+const publicPaths = ['/', '/login', '/admin/login', '/team/login', '/portal/login', '/portal/register', '/register', '/forgot-password', '/accept-invitation', '/accept-invite']
 const openPaths = [...publicPaths, '/design-system']
 const clientPaths = ['/portal', '/notifications', '/profile', '/design-system']
 
@@ -56,7 +58,10 @@ function Workspace() {
     if (path === '/design-system') return <DesignSystemSpecimen />
     if (path === '/register') return <RegisterPage />
     if (path === '/forgot-password') return <ForgotPasswordPage />
+    if (path === '/accept-invitation' || path === '/accept-invite') return <AcceptInvitationPage />
+    if (path === '/portal/register') return <ClientRegisterPage />
     if (path === '/admin/login') return <LoginPage portalRole="ADMIN" />
+    if (path === '/team/login') return <LoginPage portalRole="MANAGER" />
     if (path === '/portal/login') return <LoginPage portalRole="CLIENT" />
     return <PortalGatewayPage />
   }
@@ -65,7 +70,7 @@ function Workspace() {
     window.location.hash = nextPath
   }
   const signOut = () => {
-    const loginPath = user?.role === 'CLIENT' ? '/portal/login' : '/admin/login'
+    const loginPath = user.role === 'CLIENT' ? '/portal/login' : user.role === 'MANAGER' ? '/team/login' : '/admin/login'
     logout()
     window.location.hash = loginPath
   }
@@ -93,8 +98,9 @@ function Workspace() {
       { id: 'profile', label: 'Profile', path: '/profile' },
       { id: 'logout', label: 'Sign out', path: '/logout' },
     ]
-    : businessMenus
+    : businessMenus.filter((item) => item.id !== 'audit' || user.role === 'ADMIN')
   const clientDetail = path.match(/^\/clients\/(\d+)$/)
+  const invoiceEdit = path.match(/^\/invoices\/(\d+)\/edit$/)
 
   let page = <UserProfilePage />
   if (path === '/design-system') page = <DesignSystemSpecimen />
@@ -111,13 +117,14 @@ function Workspace() {
   if (path === '/quotations') page = <QuotationsPage />
   if (path === '/invoices') page = <InvoicesPage />
   if (path === '/invoices/new') page = <InvoiceBuilderPage />
+  if (invoiceEdit) page = <InvoiceBuilderPage key={path} invoiceId={Number(invoiceEdit[1])} />
   if (path === '/payments') page = <PaymentsPage />
   if (path === '/payments/anomalies') page = <PaymentAnomaliesPage />
   if (path === '/expenses') page = <ExpensesPage />
 
   const activePath = clientDetail
     ? '/clients'
-    : path === '/invoices/new'
+    : path === '/invoices/new' || invoiceEdit
       ? '/invoices'
       : path
   return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate} onSignOut={signOut}>{page}</AppShell>

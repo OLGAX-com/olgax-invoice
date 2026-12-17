@@ -10,6 +10,7 @@ import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.entity.Discount;
 import com.logicore.olgax.billing.entity.Invoice;
+import com.logicore.olgax.billing.entity.InvoiceIssueSnapshot;
 import com.logicore.olgax.billing.entity.InvoiceItem;
 import com.logicore.olgax.billing.entity.PricingItem;
 import com.logicore.olgax.billing.entity.Quotation;
@@ -274,6 +275,13 @@ public class DemoDataSeeder implements CommandLineRunner {
         BigDecimal taxTotal = calculateTax(subtotal, discount);
         Invoice invoice = Invoice.create(organization, client, number, issueDate, dueDate);
         invoice.setStatus(status);
+        if (status != Invoice.InvoiceStatus.DRAFT && status != Invoice.InvoiceStatus.CANCELLED) {
+            invoice.setIssueSnapshot(InvoiceIssueSnapshot.capture(invoice));
+            invoice.setIssuedAt(issueDate.atStartOfDay());
+            if (client.getPortalUser() != null) {
+                invoice.setPublishedAt(invoice.getIssuedAt());
+            }
+        }
         invoice.setSubtotal(subtotal);
         invoice.setDiscountTotal(discount);
         invoice.setDiscountLabel(discount.signum() > 0 ? "Demo project discount" : null);
@@ -324,6 +332,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         expense.setVendor(vendor);
         expense.setAmount(amount);
         expense.setExpenseDate(date);
+        expense.setPaidOn(date);
         expense.setCategory(category);
         expense.setRequiresManualCheck(requiresManualCheck);
         expense.setOcrConfidenceScore(confidence);
