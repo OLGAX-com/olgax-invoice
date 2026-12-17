@@ -1,15 +1,18 @@
 package com.olgax.invoice.payment.service;
 
+import com.olgax.invoice.common.exception.BadRequestException;
+import com.olgax.invoice.common.exception.ResourceNotFoundException;
 import com.olgax.invoice.payment.dto.PaymentRequest;
 import com.olgax.invoice.payment.dto.PaymentResponse;
 import com.olgax.invoice.payment.entity.Payment;
+import com.olgax.invoice.payment.entity.PaymentMethod;
 import com.olgax.invoice.payment.entity.MatchStatus;
 import com.olgax.invoice.payment.repository.PaymentRepository;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.olgax.invoice.common.exception.ResourceNotFoundException;
+
 import java.util.List;
 
 @Service
@@ -18,9 +21,47 @@ public class PaymentService {
 
     private final PaymentRepository paymentRepository;
 
-    // 1. Record a new payment
     @Transactional
     public PaymentResponse recordPayment(PaymentRequest request) {
+
+        String reference = request.getReference().strip();
+
+        PaymentMethod method = request.getMethod();
+
+        // Normalize legacy bank payment method.
+        if (method == PaymentMethod.BANK) {
+            method = PaymentMethod.BANK_TRANSFER;
+        }
+
+        boolean duplicate;
+
+        if (method == PaymentMethod.BANK_TRANSFER) {
+
+            duplicate = paymentRepository
+                    .existsByOrganizationIdAndMethodInAndReferenceIgnoreCase(
+                            request.getOrganizationId(),
+                            List.of(
+                                    PaymentMethod.BANK,
+                                    PaymentMethod.BANK_TRANSFER
+                            ),
+                            reference
+                    );
+
+        } else {
+
+            duplicate = paymentRepository
+                    .existsByOrganizationIdAndMethodAndReferenceIgnoreCase(
+                            request.getOrganizationId(),
+                            method,
+                            reference
+                    );
+        }
+
+        if (duplicate) {
+            throw new BadRequestException(
+                    "A payment with this reference already exists"
+            );
+        }
 
         Payment payment = new Payment();
 
@@ -28,8 +69,8 @@ public class PaymentService {
         payment.setInvoiceId(request.getInvoiceId());
         payment.setClientId(request.getClientId());
         payment.setAmount(request.getAmount());
-        payment.setMethod(request.getMethod());
-        payment.setReference(request.getReference().strip());
+        payment.setMethod(method);
+        payment.setReference(reference);
         payment.setPaidAt(request.getPaidAt());
 
         payment.setMatchStatus(MatchStatus.FLAGGED);
@@ -39,7 +80,6 @@ public class PaymentService {
         return toResponse(saved);
     }
 
-    // 2. Get all payments of an organization
     @Transactional(readOnly = true)
     public List<PaymentResponse> getAllPayments(
             Long organizationId) {
@@ -64,7 +104,6 @@ public class PaymentService {
         return toResponse(payment);
     }
 
-    // 4. Convert Entity into Response DTO
     private PaymentResponse toResponse(Payment payment) {
 
         return new PaymentResponse(

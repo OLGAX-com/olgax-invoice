@@ -1,7 +1,7 @@
-
 package com.olgax.invoice.payment.repository;
 
 import com.olgax.invoice.payment.entity.Payment;
+import com.olgax.invoice.payment.entity.PaymentMethod;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -29,6 +29,17 @@ public interface PaymentRepository
     Optional<Payment> findPaymentForUpdate(
             @Param("id") Long id,
             @Param("organizationId") Long organizationId);
+
     List<Payment> findByOrganizationIdAndInvoiceId(
             Long organizationId, Long invoiceId);
+
+    boolean existsByOrganizationIdAndMethodAndReferenceIgnoreCase(
+            Long organizationId,
+            PaymentMethod method,
+            String reference);
+
+    boolean existsByOrganizationIdAndMethodInAndReferenceIgnoreCase(
+            Long organizationId,
+            List<PaymentMethod> methods,
+            String reference);
 }
