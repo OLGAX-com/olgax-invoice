@@ -13,5 +13,6 @@ public record PortalInvoiceDto(
         Invoice.InvoiceStatus status,
         BigDecimal grandTotal,
         BigDecimal amountPaid,
-        BigDecimal amountDue) {
+        BigDecimal amountDue,
+        String currency) {
 }

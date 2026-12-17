@@ -1,5 +1,8 @@
 package com.logicore.olgax.billing.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -17,6 +20,7 @@ import lombok.Setter;
 import java.math.BigDecimal;
 
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "invoice_items")
 @Getter
 @Setter

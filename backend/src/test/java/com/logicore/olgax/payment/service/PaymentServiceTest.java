@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -23,7 +24,9 @@ import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -57,7 +60,7 @@ class PaymentServiceTest {
     @BeforeEach
     void setUp() {
         service = new PaymentService(
-                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, "");
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, false);
         when(userRepository.findByEmailIgnoreCase("admin@example.test")).thenReturn(Optional.of(user));
         when(user.getOrganization()).thenReturn(organization);
         when(organization.getId()).thenReturn(9L);
@@ -87,6 +90,46 @@ class PaymentServiceTest {
         assertEquals(Payment.PaymentStatus.PARTIAL, response.status());
         assertEquals(Invoice.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus());
         assertEquals(new BigDecimal("40.00"), invoice.getAmountPaid());
+    }
+
+    @Test
+    void rejectsDraftPaymentsBeforeWritingRecords() {
+        invoice.setStatus(Invoice.InvoiceStatus.DRAFT);
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+
+        assertThrows(ResponseStatusException.class, () -> service.record("admin@example.test",
+                new RecordPaymentRequest(4L, new BigDecimal("40.00"), Payment.PaymentMethod.CASH, null, null), null));
+        verifyNoInteractions(paymentRepository);
+    }
+
+    @Test
+    void replaysOfflinePaymentWithoutAllocatingAgain() {
+        var request = new RecordPaymentRequest(4L, new BigDecimal("40.00"),
+                Payment.PaymentMethod.CASH, null, null, null, "request-1");
+        Payment saved = Payment.create(organization, invoice, request.amount(), request.paymentMethod());
+        saved.setId(11L);
+        saved.setRequestKey("request-1");
+        invoice.setAmountPaid(new BigDecimal("40.00"));
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+        when(paymentRepository.findByOrganizationIdAndInvoiceIdAndRequestKey(9L, 4L, "request-1"))
+                .thenReturn(Optional.of(saved));
+
+        assertEquals(11L, service.record("admin@example.test", request, null).id());
+        assertEquals(new BigDecimal("40.00"), invoice.getAmountPaid());
+        verifyNoInteractions(anomalyService);
+    }
+
+    @Test
+    void demoCheckoutDoesNotCreateAPayment() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        when(invoiceRepository.findByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+        var result = service.checkout("admin@example.test",
+                new com.logicore.olgax.payment.dto.GatewayCheckoutRequest(4L,
+                        com.logicore.olgax.payment.dto.GatewayCheckoutRequest.Provider.STRIPE));
+        org.junit.jupiter.api.Assertions.assertTrue(result.demo());
+        assertEquals(BigDecimal.ZERO, invoice.getAmountPaid());
+        verifyNoInteractions(paymentRepository);
     }
 
     @Test

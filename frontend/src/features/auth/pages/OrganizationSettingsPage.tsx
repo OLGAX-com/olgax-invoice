@@ -1,8 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
+import type { Branch } from '../components/BranchSelector'
 
 interface Organization {
   id: number
@@ -10,6 +11,10 @@ interface Organization {
   taxId: string | null
   currency: string | null
   bankDetails: string | null
+  email: string | null
+  phone: string | null
+  address: string | null
+  timezone: string | null
 }
 
 interface OrganizationUser {
@@ -22,19 +27,26 @@ interface OrganizationUser {
 
 export function OrganizationSettingsPage() {
   const { user, updateUser } = useAuth()
-  const [organization, setOrganization] = useState({ name: '', taxId: '', currency: '', bankDetails: '' })
+  const [organization, setOrganization] = useState({
+    name: '', taxId: '', currency: '', bankDetails: '', email: '', phone: '', address: '', timezone: '',
+  })
   const [users, setUsers] = useState<OrganizationUser[]>([])
-  const [invite, setInvite] = useState({ fullName: '', email: '', role: 'MANAGER', temporaryPassword: '' })
-  const [roleDrafts, setRoleDrafts] = useState<Record<number, string>>({})
+  const [invite, setInvite] = useState({ fullName: '', email: '' })
+  const [inviteLink, setInviteLink] = useState('')
+  const [branches, setBranches] = useState<Branch[]>([])
+  const [branchName, setBranchName] = useState('')
+  const [memberId, setMemberId] = useState<number | null>(null)
+  const [assignment, setAssignment] = useState<number[]>([])
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const isAdmin = user?.role === 'ADMIN'
 
-  const loadData = async () => {
-    const [organizationResponse, usersResponse] = await Promise.all([
+  const loadData = useCallback(async () => {
+    const [organizationResponse, usersResponse, branchResponse] = await Promise.all([
       api.get<Organization>('/org'),
-      api.get<OrganizationUser[]>('/org/users'),
+      isAdmin ? api.get<OrganizationUser[]>('/org/users') : Promise.resolve({ data: [] }),
+      api.get<Branch[]>('/org/branches'),
     ])
     const currentOrganization = organizationResponse.data
     setOrganization({
@@ -42,26 +54,21 @@ export function OrganizationSettingsPage() {
       taxId: currentOrganization.taxId ?? '',
       currency: currentOrganization.currency ?? '',
       bankDetails: currentOrganization.bankDetails ?? '',
+      email: currentOrganization.email ?? '',
+      phone: currentOrganization.phone ?? '',
+      address: currentOrganization.address ?? '',
+      timezone: currentOrganization.timezone ?? '',
     })
     setUsers(usersResponse.data)
-    setRoleDrafts(Object.fromEntries(usersResponse.data.map((item) => [item.id, item.role])))
-  }
+    setBranches(branchResponse.data)
+  }, [isAdmin])
 
   useEffect(() => {
-    Promise.all([api.get<Organization>('/org'), api.get<OrganizationUser[]>('/org/users')])
-      .then(([organizationResponse, usersResponse]) => {
-        const currentOrganization = organizationResponse.data
-        setOrganization({
-          name: currentOrganization.name,
-          taxId: currentOrganization.taxId ?? '',
-          currency: currentOrganization.currency ?? '',
-          bankDetails: currentOrganization.bankDetails ?? '',
-        })
-        setUsers(usersResponse.data)
-        setRoleDrafts(Object.fromEntries(usersResponse.data.map((item) => [item.id, item.role])))
-      })
-      .catch((requestError: unknown) => setError(errorMessage(requestError)))
-  }, [])
+    const timer = window.setTimeout(() => {
+      void loadData().catch((requestError: unknown) => setError(errorMessage(requestError)))
+    }, 0)
+    return () => window.clearTimeout(timer)
+  }, [loadData])
 
   const updateOrganization = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -85,10 +92,10 @@ export function OrganizationSettingsPage() {
     setMessage('')
     setIsLoading(true)
     try {
-      await api.post('/org/users', invite)
-      setInvite({ fullName: '', email: '', role: 'MANAGER', temporaryPassword: '' })
-      await loadData()
-      setMessage('Team member added.')
+      const { data } = await api.post<{ token: string }>('/org/invitations', invite)
+      setInvite({ fullName: '', email: '' })
+      setInviteLink(`${window.location.origin}${window.location.pathname}#/accept-invitation?token=${data.token}`)
+      setMessage('Invitation link created. Share it with the team member. It expires in 48 hours.')
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -96,18 +103,43 @@ export function OrganizationSettingsPage() {
     }
   }
 
-  const saveRole = async (member: OrganizationUser) => {
-    const role = roleDrafts[member.id]
-    if (role !== 'MANAGER') {
-      setError('Team roles can only be MANAGER.')
-      return
-    }
-    setError('')
-    setMessage('')
+  const changeBranch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
     try {
-      await api.put(`/org/users/${member.id}/role`, { role })
+      await api.post('/org/branches', { name: branchName })
+      setBranchName('')
       await loadData()
-      setMessage(`${member.fullName}'s role has been updated.`)
+      window.dispatchEvent(new Event('olgax-branches-changed'))
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const openAssignments = async (id: number) => {
+    try {
+      const { data } = await api.get<number[]>(`/org/users/${id}/branches`)
+      setMemberId(id)
+      setAssignment(data)
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const saveAssignments = async () => {
+    try {
+      await api.put(`/org/users/${memberId}/branches`, { branchIds: assignment })
+      setMemberId(null)
+      setMessage('Branch assignments saved.')
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const closeBranch = async (branch: Branch) => {
+    try {
+      await api.delete(`/org/branches/${branch.id}`)
+      await loadData()
+      window.dispatchEvent(new Event('olgax-branches-changed'))
     } catch (requestError) {
       setError(errorMessage(requestError))
     }
@@ -124,6 +156,10 @@ export function OrganizationSettingsPage() {
         <Input label="Tax ID" disabled={!isAdmin} value={organization.taxId} onChange={(event) => setOrganization({ ...organization, taxId: event.target.value })} />
         <Input label="Currency code" maxLength={3} disabled={!isAdmin} value={organization.currency} onChange={(event) => setOrganization({ ...organization, currency: event.target.value.toUpperCase() })} />
         <Input label="Bank details" disabled={!isAdmin} value={organization.bankDetails} onChange={(event) => setOrganization({ ...organization, bankDetails: event.target.value })} />
+        <Input label="Billing address" maxLength={1000} disabled={!isAdmin} value={organization.address} onChange={(event) => setOrganization({ ...organization, address: event.target.value })} />
+        <Input label="Billing email" type="email" disabled={!isAdmin} value={organization.email} onChange={(event) => setOrganization({ ...organization, email: event.target.value })} />
+        <Input label="Phone" maxLength={50} disabled={!isAdmin} value={organization.phone} onChange={(event) => setOrganization({ ...organization, phone: event.target.value })} />
+        <Input label="Business timezone" placeholder="Asia/Colombo" maxLength={80} disabled={!isAdmin} value={organization.timezone} onChange={(event) => setOrganization({ ...organization, timezone: event.target.value })} />
         {isAdmin && <div className="md:col-span-2"><Button type="submit" isLoading={isLoading}>Save organization</Button></div>}
       </form>
       {isAdmin && (
@@ -131,14 +167,35 @@ export function OrganizationSettingsPage() {
           <h2 className="md:col-span-2 text-base font-semibold text-text">Invite a team member</h2>
           <Input label="Full name" required value={invite.fullName} onChange={(event) => setInvite({ ...invite, fullName: event.target.value })} />
           <Input label="Email address" type="email" required value={invite.email} onChange={(event) => setInvite({ ...invite, email: event.target.value })} />
-          <Input label="Role (MANAGER)" required value={invite.role} onChange={(event) => setInvite({ ...invite, role: event.target.value.toUpperCase() })} />
-          <Input label="Temporary password" type="password" required minLength={12} value={invite.temporaryPassword} onChange={(event) => setInvite({ ...invite, temporaryPassword: event.target.value })} />
           <div className="md:col-span-2"><Button type="submit" variant="invite" isLoading={isLoading}>Invite team member</Button></div>
+          {inviteLink && <div className="md:col-span-2"><Input label="Invitation link" readOnly value={inviteLink} /></div>}
         </form>
       )}
-      <section className="space-y-3">
+      {isAdmin && <section className="space-y-4 rounded-card border border-border bg-surface p-6">
+        <h2 className="text-base font-semibold text-text">Branches</h2>
+        <form className="flex items-end gap-3" onSubmit={changeBranch}>
+          <Input label="Branch name" required maxLength={200} value={branchName} onChange={(event) => setBranchName(event.target.value)} />
+          <Button type="submit">Add branch</Button>
+        </form>
+        <ul className="space-y-2">
+          {branches.map((branch) => <li key={branch.id} className="flex items-center justify-between gap-3">
+            <span>{branch.name}{branch.active ? '' : ' (closed)'}</span>
+            {branch.active && !branch.defaultBranch && <Button variant="secondary" onClick={() => void closeBranch(branch)}>Close branch</Button>}
+          </li>)}
+        </ul>
+        {memberId !== null && <div className="space-y-2">
+          <h3 className="font-medium text-text">Branches for {users.find((item) => item.id === memberId)?.fullName}</h3>
+          {branches.map((branch) => <label key={branch.id} className="flex items-center gap-2">
+            <input type="checkbox" checked={assignment.includes(branch.id)} onChange={(event) => {
+              setAssignment(event.target.checked ? [...assignment, branch.id] : assignment.filter((id) => id !== branch.id))
+            }} /> {branch.name}
+          </label>)}
+          <Button onClick={() => void saveAssignments()}>Save assignments</Button>
+        </div>}
+      </section>}
+      {isAdmin && <section className="space-y-3">
         <SectionHeading title="Team members" subtitle={`${users.length} organization users`} />
-        <DataTable headers={['Name', 'Email', 'Role', 'Face verification', ...(isAdmin ? ['Update role'] : [])]}>
+        <DataTable headers={['Name', 'Email', 'Role', 'Face verification', ...(isAdmin ? ['Branch access'] : [])]}>
           {users.map((member) => (
             <tr key={member.id}>
               <td className="px-4 py-3 font-medium">{member.fullName}</td>
@@ -147,18 +204,13 @@ export function OrganizationSettingsPage() {
               <td className="px-4 py-3">{member.faceEnrolled ? 'Enrolled' : 'Not enrolled'}</td>
               {isAdmin && (
                 <td className="px-4 py-3">
-                  {member.role === 'ADMIN' ? <span className="text-muted">Protected</span> : (
-                    <div className="flex items-end gap-2">
-                      <Input label={`Role for ${member.fullName}`} value={roleDrafts[member.id] ?? member.role} onChange={(event) => setRoleDrafts({ ...roleDrafts, [member.id]: event.target.value.toUpperCase() })} />
-                      <Button variant="secondary" onClick={() => void saveRole(member)}>Save</Button>
-                    </div>
-                  )}
+                  {member.role === 'MANAGER' && <Button variant="secondary" onClick={() => void openAssignments(member.id)}>Assign branches</Button>}
                 </td>
               )}
             </tr>
           ))}
         </DataTable>
-      </section>
+      </section>}
     </div>
   )
 }

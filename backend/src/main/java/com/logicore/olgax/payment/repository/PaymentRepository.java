@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface PaymentRepository extends JpaRepository<Payment, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    Optional<Payment> findByOrganizationIdAndInvoiceIdAndRequestKey(Long organizationId, Long invoiceId, String requestKey);
     Optional<Payment> findByIdAndOrganizationId(Long id, Long organizationId);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)

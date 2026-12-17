@@ -1,7 +1,6 @@
 package com.logicore.olgax.payment.service;
 
 import com.logicore.olgax.auth.entity.User;
-import com.logicore.olgax.auth.entity.RoleType;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.auth.service.AuditLogService;
 import com.logicore.olgax.billing.entity.Invoice;
@@ -22,17 +21,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
 import java.time.LocalDate;
-import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Service
 public class PaymentService {
@@ -42,7 +36,8 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentAnomalyService anomalyService;
     private final AuditLogService auditLogService;
-    private final String webhookSecret;
+    private final boolean demoCheckoutEnabled;
+    private final ConcurrentHashMap<String, DemoCheckout> demoCheckouts = new ConcurrentHashMap<>();
 
     public PaymentService(
             UserRepository userRepository,
@@ -50,13 +45,13 @@ public class PaymentService {
             PaymentRepository paymentRepository,
             PaymentAnomalyService anomalyService,
             AuditLogService auditLogService,
-            @Value("${app.payment.webhook-secret:}") String webhookSecret) {
+            @Value("${app.payment.demo-checkout-enabled:false}") boolean demoCheckoutEnabled) {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
         this.anomalyService = anomalyService;
         this.auditLogService = auditLogService;
-        this.webhookSecret = webhookSecret;
+        this.demoCheckoutEnabled = demoCheckoutEnabled;
     }
 
     @Transactional(readOnly = true)
@@ -90,10 +85,29 @@ public class PaymentService {
     public PaymentResponse record(String email, RecordPaymentRequest request, String ipAddress) {
         User actor = getActor(email);
         Invoice invoice = getInvoiceForUpdate(actor, request.invoiceId());
+        String key = normalize(request.requestKey());
+        if (key != null) {
+            Payment recorded = paymentRepository.findByOrganizationIdAndInvoiceIdAndRequestKey(
+                    actor.getOrganization().getId(), invoice.getId(), key).orElse(null);
+            if (recorded != null) {
+                validateRetry(recorded, request);
+                return PaymentResponse.from(recorded);
+            }
+        }
+        requirePayable(invoice);
+        requireOffline(request.paymentMethod());
         Payment payment = Payment.create(
                 actor.getOrganization(), invoice, request.amount(), request.paymentMethod());
+        payment.setBranchId(invoice.getBranchId());
         payment.setGatewayReference(normalize(request.gatewayReference()));
         payment.setNotes(normalize(request.notes()));
+        payment.setRequestKey(key);
+        if (request.paymentDate() != null) {
+            if (request.paymentDate().isBefore(invoice.getIssueDate()) || request.paymentDate().isAfter(LocalDate.now())) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment date must be between issue and today");
+            }
+            payment.setPaymentDate(request.paymentDate().atStartOfDay());
+        }
         payment.setStatus(Payment.PaymentStatus.PENDING);
 
         List<String> reasons = anomalyService.evaluate(payment);
@@ -115,6 +129,24 @@ public class PaymentService {
         Payment original = paymentRepository.findForUpdateByIdAndOrganizationId(
                         paymentId, actor.getOrganization().getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", paymentId));
+        requireOffline(original.getPaymentMethod());
+        if (original.getInvoice() == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A refund requires a linked invoice");
+        }
+        Invoice invoice = getInvoiceForUpdate(actor, original.getInvoice().getId());
+        String key = normalize(request.requestKey());
+        if (key != null) {
+            Payment recorded = paymentRepository.findByOrganizationIdAndInvoiceIdAndRequestKey(
+                    actor.getOrganization().getId(), invoice.getId(), key).orElse(null);
+            if (recorded != null) {
+                if (recorded.getOriginalPayment() == null || !paymentId.equals(recorded.getOriginalPayment().getId())
+                        || recorded.getAmount().compareTo(request.refundAmount()) != 0
+                        || !Objects.equals(recorded.getRefundReason(), request.reason().strip())) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Refund request was already used with different details");
+                }
+                return PaymentResponse.from(recorded);
+            }
+        }
         if (original.getOriginalPayment() != null
                 || original.getStatus() == Payment.PaymentStatus.REFUNDED
                 || original.isAnomaly()
@@ -123,7 +155,6 @@ public class PaymentService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "This payment is not eligible for a refund");
         }
 
-        Invoice invoice = getInvoiceForUpdate(actor, original.getInvoice().getId());
         if (invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "A cancelled invoice cannot be refunded");
         }
@@ -138,18 +169,22 @@ public class PaymentService {
 
         Payment refund = Payment.create(
                 actor.getOrganization(), invoice, request.refundAmount(), original.getPaymentMethod());
+        refund.setBranchId(invoice.getBranchId());
         refund.setOriginalPayment(original);
+        refund.setParentPaymentId(original.getId());
+        refund.setRequestKey(key);
         refund.setStatus(Payment.PaymentStatus.REFUNDED);
         refund.setRefundReason(request.reason().trim());
         refund.setNotes("Refund of payment " + original.getId());
 
         invoice.setAmountPaid(invoice.getAmountPaid().subtract(request.refundAmount()));
         if (invoice.getAmountPaid().signum() == 0) {
-            invoice.setStatus(invoice.getDueDate().isBefore(LocalDate.now())
-                    ? Invoice.InvoiceStatus.OVERDUE : Invoice.InvoiceStatus.SENT);
+            invoice.setPaymentProgress(Invoice.PaymentProgress.UNPAID);
+            invoice.setStatus(Invoice.InvoiceStatus.SENT);
         } else {
-            invoice.setStatus(invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0
-                    ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
+            boolean paid = invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0;
+            invoice.setPaymentProgress(paid ? Invoice.PaymentProgress.PAID : Invoice.PaymentProgress.PARTIALLY_PAID);
+            invoice.setStatus(paid ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
         }
         if (refunded.add(request.refundAmount()).compareTo(original.getAmount()) >= 0) {
             original.setStatus(Payment.PaymentStatus.REFUNDED);
@@ -206,98 +241,86 @@ public class PaymentService {
         return PaymentResponse.from(approved);
     }
 
-    @Transactional
-    public GatewayCheckoutResponse checkout(String email, GatewayCheckoutRequest request) {
-        User actor = getActor(email);
-        Invoice invoice = getInvoiceForUpdate(actor, request.invoiceId());
-        if (invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
-                || invoice.getStatus() == Invoice.InvoiceStatus.PAID) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This invoice cannot accept a checkout");
+    public boolean isDemoCheckoutEnabled() {
+        return demoCheckoutEnabled;
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] receipt(String identity, Long id) {
+        User actor = getActor(identity);
+        Payment payment = paymentRepository.findByIdAndOrganizationId(id, actor.getOrganization().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Payment", "id", id));
+        return PaymentReceiptPdf.generate(payment);
+    }
+
+    @Transactional(readOnly = true)
+    public GatewayCheckoutResponse checkout(String identity, GatewayCheckoutRequest request) {
+        if (!demoCheckoutEnabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Demo checkout is disabled");
         }
-        BigDecimal amount = invoice.getGrandTotal().subtract(invoice.getAmountPaid());
-        if (amount.signum() <= 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This invoice has no remaining balance");
-        }
-
-        Payment.PaymentMethod method = toPaymentMethod(request.provider());
-        String reference;
-        do {
-            reference = request.provider().name() + "-" + UUID.randomUUID();
-        } while (paymentRepository.existsByGatewayReference(reference));
-
-        Payment payment = Payment.create(actor.getOrganization(), invoice, amount, method);
-        payment.setGatewayReference(reference);
-        payment.setStatus(Payment.PaymentStatus.PENDING);
-        paymentRepository.save(payment);
-
-        String checkoutUrl = "http://localhost:5173/#/payments?testCheckout="
-                + reference + "&provider=" + request.provider().name();
-        return new GatewayCheckoutResponse(
-                checkoutUrl, reference, request.provider(), amount, actor.getOrganization().getId());
+        User actor = getActor(identity);
+        Invoice invoice = invoiceRepository.findByIdAndOrganizationId(request.invoiceId(), actor.getOrganization().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", request.invoiceId()));
+        requirePayable(invoice);
+        String reference = "DEMO-" + UUID.randomUUID();
+        demoCheckouts.put(reference, new DemoCheckout(
+                actor.getOrganization().getId(), invoice.getId(), invoice.outstanding(),
+                request.provider(), Payment.PaymentStatus.PENDING));
+        return new GatewayCheckoutResponse(reference, request.provider(),
+                invoice.outstanding(), invoice.documentDetails().getIssuedCurrency(), true);
     }
 
     @Transactional
-    public PaymentResponse processWebhook(WebhookPayload payload) {
-        verifyWebhook(payload);
-        Payment.PaymentMethod method = toPaymentMethod(payload.provider());
-        Payment payment = paymentRepository
-                .findFirstByOrganizationIdAndGatewayReferenceAndPaymentMethodOrderByIdDesc(
-                        payload.organizationId(), payload.gatewayReference(), method)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Payment", "gatewayReference", payload.gatewayReference()));
-
+    public PaymentResponse webhook(WebhookPayload payload) {
+        if (!demoCheckoutEnabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Demo webhook is disabled");
+        }
+        if (payload.signature() == null || payload.signature().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Webhook signature is required");
+        }
+        DemoCheckout checkout = demoCheckouts.get(payload.gatewayReference());
+        if (checkout == null || checkout.organizationId() != payload.organizationId()
+                || checkout.provider() != payload.provider()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Unknown demo checkout");
+        }
+        if (checkout.status() == Payment.PaymentStatus.COMPLETED
+                || checkout.status() == Payment.PaymentStatus.PARTIAL) {
+            Invoice existing = invoiceRepository.findByIdAndOrganizationId(
+                    checkout.invoiceId(), payload.organizationId()).orElse(null);
+            if (existing == null) throw new ResourceNotFoundException("Invoice", "id", checkout.invoiceId());
+            Payment duplicate = demoPayment(existing, checkout, payload.gatewayReference());
+            duplicate.setStatus(checkout.status());
+            return PaymentResponse.from(duplicate);
+        }
         if (payload.status() == WebhookPayload.EventStatus.FAILED) {
-            if (payment.getStatus() == Payment.PaymentStatus.FAILED) {
-                return PaymentResponse.from(payment);
-            }
-            if (payment.getStatus() != Payment.PaymentStatus.PENDING) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment is no longer pending");
-            }
-            payment.setStatus(Payment.PaymentStatus.FAILED);
-            auditWebhook("PAYMENT_GATEWAY_FAILED", payment);
-            return PaymentResponse.from(paymentRepository.save(payment));
+            demoCheckouts.put(payload.gatewayReference(),
+                    new DemoCheckout(checkout.organizationId(), checkout.invoiceId(), checkout.amount(),
+                            checkout.provider(), Payment.PaymentStatus.FAILED));
+            Invoice existing = invoiceRepository.findByIdAndOrganizationId(
+                    checkout.invoiceId(), payload.organizationId()).orElseThrow();
+            Payment failed = demoPayment(existing, checkout, payload.gatewayReference());
+            failed.setStatus(Payment.PaymentStatus.FAILED);
+            return PaymentResponse.from(failed);
         }
-
-        if (payment.getStatus() == Payment.PaymentStatus.COMPLETED
-                || payment.getStatus() == Payment.PaymentStatus.PARTIAL) {
-            if (payment.getAmount().compareTo(payload.amount()) == 0) {
-                return PaymentResponse.from(payment);
-            }
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A completed payment cannot be changed");
-        }
-        if (payment.getStatus() != Payment.PaymentStatus.PENDING) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment is no longer pending");
-        }
-        User systemActor = getSystemActor(payment.getOrganization().getId());
-        if (payment.isAnomaly()) {
-            return PaymentResponse.from(payment);
-        }
-        if (payment.getAmount().compareTo(payload.amount()) != 0) {
-            String reason = "Gateway amount mismatch: received " + payload.amount()
-                    + " but checkout expected " + payment.getAmount();
-            payment.setAnomaly(true);
-            payment.setAnomalyReason(reason);
-            Payment flagged = paymentRepository.save(payment);
-            anomalyService.createAlert(flagged, systemActor, reason);
-            auditLogService.record(
-                    "PAYMENT_ANOMALY", systemActor, "Payment", flagged.getId().toString(),
-                    null, null, null, "FLAGGED");
-            return PaymentResponse.from(flagged);
-        }
-
-        List<String> reasons = anomalyService.evaluate(payment);
-        if (!reasons.isEmpty()) {
-            return flagPayment(payment, systemActor, reasons, null);
+        if (checkout.amount().compareTo(payload.amount()) != 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Webhook amount does not match the checkout");
         }
         Invoice invoice = invoiceRepository.findForPaymentByIdAndOrganizationId(
-                        payment.getInvoice().getId(), payment.getOrganization().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", payment.getInvoice().getId()));
-        applyPayment(payment, invoice);
-        Payment saved = paymentRepository.save(payment);
-        auditLogService.record(
-                "PAYMENT_GATEWAY_SUCCEEDED", systemActor, "Payment", saved.getId().toString(),
-                null, null, null, "SUCCESS");
-        return PaymentResponse.from(saved);
+                        checkout.invoiceId(), payload.organizationId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", checkout.invoiceId()));
+        requirePayable(invoice);
+        invoice.setAmountPaid(invoice.getAmountPaid().add(payload.amount()));
+        boolean paid = invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0;
+        invoice.setPaymentProgress(paid ? Invoice.PaymentProgress.PAID : Invoice.PaymentProgress.PARTIALLY_PAID);
+        invoice.setStatus(paid ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
+        Payment.PaymentStatus confirmed = paid ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.PARTIAL;
+        demoCheckouts.put(payload.gatewayReference(),
+                new DemoCheckout(checkout.organizationId(), checkout.invoiceId(), checkout.amount(),
+                        checkout.provider(), confirmed));
+        Payment payment = demoPayment(invoice, checkout, payload.gatewayReference());
+        payment.setStatus(confirmed);
+        payment.setPaymentDate(java.time.LocalDateTime.now());
+        return PaymentResponse.from(payment);
     }
 
     private PaymentResponse flagPayment(Payment payment, User actor, List<String> reasons, String ipAddress) {
@@ -325,12 +348,18 @@ public class PaymentService {
     }
 
     private void applyPayment(Payment payment, Invoice invoice) {
-        BigDecimal remaining = invoice.getGrandTotal().subtract(invoice.getAmountPaid()).max(BigDecimal.ZERO);
+        requirePayable(invoice);
+        requireOffline(payment.getPaymentMethod());
+        BigDecimal remaining = invoice.outstanding();
+        if (payment.getAmount().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment must be greater than zero");
+        }
         if (payment.getAmount().compareTo(remaining) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment exceeds the invoice's remaining balance");
         }
         invoice.setAmountPaid(invoice.getAmountPaid().add(payment.getAmount()));
         boolean paid = invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0;
+        invoice.setPaymentProgress(paid ? Invoice.PaymentProgress.PAID : Invoice.PaymentProgress.PARTIALLY_PAID);
         invoice.setStatus(paid ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
         payment.setStatus(paid ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.PARTIAL);
         payment.setAnomaly(false);
@@ -348,52 +377,31 @@ public class PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
     }
 
-    private User getSystemActor(Long organizationId) {
-        return userRepository.findFirstByOrganizationIdAndRoleInOrderByFullNameAsc(
-                        organizationId, List.of(RoleType.ADMIN, RoleType.MANAGER))
-                .orElseThrow(() -> new IllegalStateException(
-                        "Cannot record a payment webhook without an organization administrator"));
-    }
-
-    private void auditWebhook(String action, Payment payment) {
-        User actor = getSystemActor(payment.getOrganization().getId());
-        auditLogService.record(
-                action, actor, "Payment", payment.getId().toString(),
-                null, null, null, "SUCCESS");
-    }
-
-    private void verifyWebhook(WebhookPayload payload) {
-        if (webhookSecret == null || webhookSecret.isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.SERVICE_UNAVAILABLE, "Payment webhook verification is not configured");
-        }
-        String canonical = payload.organizationId() + "|"
-                + payload.provider().name() + "|"
-                + payload.gatewayReference() + "|"
-                + payload.status().name() + "|"
-                + payload.amount().stripTrailingZeros().toPlainString();
-        String expected = hmacSha256(canonical, webhookSecret);
-        String received = payload.signature().toLowerCase(Locale.ROOT);
-        if (!MessageDigest.isEqual(
-                expected.getBytes(StandardCharsets.US_ASCII),
-                received.getBytes(StandardCharsets.US_ASCII))) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid payment webhook signature");
+    private void requirePayable(Invoice invoice) {
+        if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
+                || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
+                || invoice.getStatus() == Invoice.InvoiceStatus.PAID
+                || invoice.outstanding().signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An issued invoice with an outstanding balance is required");
         }
     }
 
-    private String hmacSha256(String value, String secret) {
-        try {
-            Mac mac = Mac.getInstance("HmacSHA256");
-            mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-            return HexFormat.of().formatHex(mac.doFinal(value.getBytes(StandardCharsets.UTF_8)));
-        } catch (GeneralSecurityException exception) {
-            throw new IllegalStateException("Unable to verify payment webhook signature", exception);
+    private void validateRetry(Payment payment, RecordPaymentRequest request) {
+        String reference = payment.getGatewayReference() == null
+                ? payment.getGatewayReferenceEvidence() : payment.getGatewayReference();
+        if (payment.getOriginalPayment() != null || payment.getAmount().compareTo(request.amount()) != 0
+                || payment.getPaymentMethod() != request.paymentMethod()
+                || !Objects.equals(reference, normalize(request.gatewayReference()))
+                || !Objects.equals(payment.getNotes(), normalize(request.notes()))
+                || (request.paymentDate() != null && !request.paymentDate().equals(payment.getPaymentDate().toLocalDate()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Payment request was already used with different details");
         }
     }
 
-    private Payment.PaymentMethod toPaymentMethod(GatewayCheckoutRequest.Provider provider) {
-        return provider == GatewayCheckoutRequest.Provider.STRIPE
-                ? Payment.PaymentMethod.STRIPE : Payment.PaymentMethod.PAYPAL;
+    private void requireOffline(Payment.PaymentMethod method) {
+        if (method != Payment.PaymentMethod.CASH && method != Payment.PaymentMethod.BANK_TRANSFER) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only confirmed offline payments can be recorded here");
+        }
     }
 
     private String normalize(String value) {
@@ -404,4 +412,18 @@ public class PaymentService {
         if (addition == null) return existing;
         return existing == null || existing.isBlank() ? addition : existing + "\n" + addition;
     }
+
+    private Payment demoPayment(Invoice invoice, DemoCheckout checkout,
+                                String reference) {
+        Payment.PaymentMethod method = checkout.provider() == GatewayCheckoutRequest.Provider.STRIPE
+                ? Payment.PaymentMethod.STRIPE : Payment.PaymentMethod.PAYPAL;
+        Payment payment = Payment.create(invoice.getOrganization(), invoice, checkout.amount(), method);
+        payment.setGatewayReference(reference);
+        payment.setBranchId(invoice.getBranchId());
+        payment.setStatus(checkout.status());
+        return payment;
+    }
+
+    private record DemoCheckout(Long organizationId, Long invoiceId, BigDecimal amount,
+                                GatewayCheckoutRequest.Provider provider, Payment.PaymentStatus status) {}
 }

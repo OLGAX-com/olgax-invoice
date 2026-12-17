@@ -2,7 +2,7 @@
 
 // 1. BUTTON
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'destructive' | 'invite';
+  variant?: 'primary' | 'secondary' | 'destructive' | 'invite' | 'accent';
   isLoading?: boolean;
   loadingText?: string;
 }
@@ -20,7 +20,8 @@ export const Button: React.FC<ButtonProps> = ({
     'inline-flex items-center justify-center gap-2 h-[45px] px-5 rounded-input font-medium text-sm transition-colors focus:outline-none focus:ring-2 focus:ring-link focus:ring-offset-1 cursor-pointer';
 
   const variants = {
-    primary: 'bg-primary text-white hover:bg-[#1c3b69]',
+    primary: 'bg-primary text-white hover:bg-primaryHover',
+    accent: 'bg-accent text-primary hover:bg-accentHover',
     secondary: 'bg-surface text-text border border-border hover:bg-canvas',
     destructive: 'bg-error text-white hover:bg-[#993232]',
     invite: 'bg-activeSurface text-link border border-link/30 hover:bg-link/10',
@@ -131,7 +132,7 @@ interface MetricCardProps {
 }
 
 export const MetricCard: React.FC<MetricCardProps> = ({ label, value, context }) => (
-  <div className="bg-surface border border-border rounded-card p-5 flex flex-col gap-1">
+  <div className="bg-surface border border-border border-t-4 border-t-primary rounded-card p-5 flex flex-col gap-1">
     <span className="text-xs font-medium uppercase tracking-wider text-muted">{label}</span>
     <span className="text-2xl font-bold text-text mt-1">{value}</span>
     {context && <span className="text-xs text-muted mt-1">{context}</span>}
@@ -270,7 +271,7 @@ export const NavItem: React.FC<NavItemProps> = ({ icon, label, active, onClick }
   <button
     onClick={onClick}
     className={`w-full flex items-center gap-3 px-3.5 h-[44px] rounded-input text-sm font-medium transition-colors text-left cursor-pointer ${
-      active ? 'bg-link text-white' : 'text-white/75 hover:bg-white/10 hover:text-white'
+      active ? 'border-l-4 border-[#FACC15] bg-white/10 text-white font-semibold' : 'text-white/75 hover:bg-white/10 hover:text-white'
     }`}
   >
     {icon && <span className="w-4 h-4 shrink-0">{icon}</span>}

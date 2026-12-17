@@ -56,6 +56,7 @@ public class BillingCalculationService {
             boolean earlyPaymentEligible) {
         Long organizationId = organization.getId();
         Client client = clientRepository.findByIdAndOrganizationId(clientId, organizationId)
+                .filter(Client::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Client", "id", clientId));
         List<CalculatedLine> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;

@@ -7,7 +7,7 @@ import { FaceVerificationModal } from '../components/FaceVerificationModal'
 import { errorMessage, getDeviceFingerprint } from '../utils'
 
 interface LoginPageProps {
-  portalRole: 'ADMIN' | 'CLIENT'
+  portalRole: 'ADMIN' | 'CLIENT' | 'MANAGER'
 }
 
 export function LoginPage({ portalRole }: LoginPageProps) {
@@ -43,7 +43,7 @@ export function LoginPage({ portalRole }: LoginPageProps) {
     } catch (requestError) {
       const message = errorMessage(requestError)
       setError(message)
-      setRequiresEmailVerification(message.includes(
+      setRequiresEmailVerification(portalRole === 'ADMIN' && message.includes(
         'Please verify your email address with the OTP sent to your inbox before logging in.',
       ))
     } finally {
@@ -54,10 +54,10 @@ export function LoginPage({ portalRole }: LoginPageProps) {
   const completeFaceLogin = (response?: AuthResponse) => {
     if (response) setSession(response)
   }
-  const portalName = portalRole === 'ADMIN' ? 'Admin Portal' : 'Client Portal'
-  const description = portalRole === 'ADMIN'
-    ? 'Sign in to manage your organization'
-    : 'Sign in to view your invoices and payments'
+  const portalName = { ADMIN: 'Admin portal', MANAGER: 'Team portal', CLIENT: 'Client portal' }[portalRole]
+  const description = portalRole === 'CLIENT'
+    ? 'Sign in to view your invoices and payments'
+    : 'Sign in to your organization'
 
   return (
     <main className="min-h-screen bg-canvas flex items-center justify-center p-5">
@@ -87,7 +87,9 @@ export function LoginPage({ portalRole }: LoginPageProps) {
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
           <a href={`#/forgot-password?role=${portalRole}`} className="hover:underline">Forgot password?</a>
+          {portalRole === 'CLIENT' && <a href="#/portal/register" className="font-semibold hover:underline">New client? Create a client account</a>}
           {portalRole === 'ADMIN' && <a href="#/register" className="hover:underline">Create organization</a>}
+          {portalRole === 'ADMIN' && <a href="#/team/login" className="hover:underline">Team sign-in</a>}
         </div>
         <a href="#/" className="mt-5 inline-block text-sm text-link hover:underline">← Back to Portal Selection</a>
       </section>

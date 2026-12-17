@@ -1,6 +1,7 @@
  import React, { useState } from 'react';
  import { Badge, Logo, NavItem } from '../ui';
  import { useAuth } from '../../context/useAuth';
+ import { BranchSelector } from '../../features/auth/components/BranchSelector';
 
 interface NavMenu {
   id: string;
@@ -96,7 +97,10 @@ export const AppShell: React.FC<AppShellProps> = ({ menus, activePath, onNavigat
             </button>
           </div>
         </header>
-        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">{children}</main>
+        <main className="flex-1 p-6 md:p-8 max-w-7xl w-full mx-auto">
+          <div className="has-[label]:mb-5"><BranchSelector /></div>
+          {children}
+        </main>
       </div>
     </div>
   );

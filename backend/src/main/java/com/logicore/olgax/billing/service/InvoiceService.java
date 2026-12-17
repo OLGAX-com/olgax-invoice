@@ -8,20 +8,16 @@ import com.logicore.olgax.billing.dto.InvoiceResponse;
 import com.logicore.olgax.billing.dto.LineItemResponse;
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.entity.InvoiceItem;
+import com.logicore.olgax.billing.entity.InvoiceIssueSnapshot;
 import com.logicore.olgax.billing.entity.Quotation;
 import com.logicore.olgax.billing.entity.QuotationItem;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
-import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.MessagingException;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.MimeMessageHelper;
-import org.springframework.mail.MailException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +26,10 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Service
@@ -41,7 +40,7 @@ public class InvoiceService {
     private final BillingCalculationService billingCalculationService;
     private final DuplicateDetector duplicateDetector;
     private final InvoicePdfService invoicePdfService;
-    private final JavaMailSender mailSender;
+    private final InvoiceDeliveryService delivery;
     private final AuditLogService auditLogService;
     private final int paymentTermsDays;
 
@@ -51,7 +50,7 @@ public class InvoiceService {
             BillingCalculationService billingCalculationService,
             DuplicateDetector duplicateDetector,
             InvoicePdfService invoicePdfService,
-            JavaMailSender mailSender,
+            InvoiceDeliveryService delivery,
             AuditLogService auditLogService,
             @Value("${app.invoice.payment-terms-days:30}") int paymentTermsDays) {
         this.userRepository = userRepository;
@@ -59,7 +58,7 @@ public class InvoiceService {
         this.billingCalculationService = billingCalculationService;
         this.duplicateDetector = duplicateDetector;
         this.invoicePdfService = invoicePdfService;
-        this.mailSender = mailSender;
+        this.delivery = delivery;
         this.auditLogService = auditLogService;
         if (paymentTermsDays < 1 || paymentTermsDays > 365) {
             throw new IllegalArgumentException("Invoice payment terms must be between 1 and 365 days");
@@ -71,9 +70,18 @@ public class InvoiceService {
     public List<InvoiceResponse> list(String email, Invoice.InvoiceStatus status, Long clientId) {
         Long organizationId = getActor(email).getOrganization().getId();
         return invoiceRepository.findOrganizationInvoices(
-                        organizationId, status, clientId, PageRequest.of(
+                        organizationId, status, clientId, null, PageRequest.of(
                                 0, 200, Sort.by(Sort.Direction.DESC, "issueDate")))
                 .getContent().stream().map(invoice -> response(invoice, false, null)).toList();
+    }
+
+    @Transactional(readOnly = true)
+    public Page<InvoiceResponse> page(String identity, Invoice.InvoiceStatus status, String search, int page, int size) {
+        var actor = getActor(identity);
+        String keyword = search == null || search.isBlank() ? null : "%" + search.strip().toLowerCase(Locale.ROOT) + "%";
+        return invoiceRepository.findOrganizationInvoices(actor.getOrganization().getId(), status, null, keyword,
+                        PageRequest.of(Math.max(0, page), Math.max(1, Math.min(100, size))))
+                .map(invoice -> response(invoice, false, null));
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +97,7 @@ public class InvoiceService {
         validateDates(issueDate, request.dueDate());
         BillingCalculationService.Calculation calculation = billingCalculationService.calculate(
                 actor.getOrganization(), request.clientId(), request.items(),
-                request.discountId(), request.taxId(), issueDate, request.applyEarlyPaymentDiscount());
+                request.discountId(), request.taxId(), issueDate, false);
         String invoiceNumber = nextInvoiceNumber(actor);
         DuplicateDetector.Match duplicate = duplicateDetector.findDuplicate(
                 actor.getOrganization().getId(), calculation.client().getId(),
@@ -104,6 +112,8 @@ public class InvoiceService {
         }
         Invoice invoice = invoiceFromCalculation(
                 actor, calculation, invoiceNumber, issueDate, request.dueDate(), request.notes());
+        invoice.setSelectedDiscountId(request.discountId());
+        invoice.setSelectedTaxId(request.taxId());
         invoice.setHashSignature(duplicate.hashSignature());
         Invoice saved = invoiceRepository.save(invoice);
         auditLogService.record(
@@ -115,7 +125,7 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse update(String email, Long id, InvoiceRequest request, String ipAddress) {
         User actor = getActor(email);
-        Invoice invoice = getInvoice(actor.getOrganization().getId(), id);
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
         if (invoice.getStatus() != Invoice.InvoiceStatus.DRAFT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Only draft invoices can be edited");
         }
@@ -123,7 +133,7 @@ public class InvoiceService {
         validateDates(issueDate, request.dueDate());
         BillingCalculationService.Calculation calculation = billingCalculationService.calculate(
                 actor.getOrganization(), request.clientId(), request.items(),
-                request.discountId(), request.taxId(), issueDate, request.applyEarlyPaymentDiscount());
+                request.discountId(), request.taxId(), issueDate, false);
         DuplicateDetector.Match duplicate = duplicateDetector.findDuplicate(
                 actor.getOrganization().getId(), calculation.client().getId(),
                 calculation.grandTotal(), issueDate, invoice.getId());
@@ -134,6 +144,8 @@ public class InvoiceService {
         }
         applyCalculation(invoice, calculation);
         invoice.setClient(calculation.client());
+        invoice.setSelectedDiscountId(request.discountId());
+        invoice.setSelectedTaxId(request.taxId());
         invoice.setIssueDate(issueDate);
         invoice.setDueDate(request.dueDate());
         invoice.setNotes(normalize(request.notes()));
@@ -164,6 +176,7 @@ public class InvoiceService {
                 issueDate,
                 issueDate.plusDays(paymentTermsDays));
         invoice.setQuotation(quotation);
+        invoice.setDraftCurrency(quotation.getCurrency());
         invoice.setSubtotal(quotation.getSubtotal());
         invoice.setDiscountTotal(quotation.getDiscountTotal());
         invoice.setDiscountLabel(quotation.getDiscountLabel());
@@ -191,58 +204,91 @@ public class InvoiceService {
     }
 
     @Transactional
-    public InvoiceResponse send(String email, Long id, String ipAddress) {
+    public InvoiceResponse issue(String email, Long id, String ipAddress) {
         User actor = getActor(email);
-        Invoice invoice = getInvoice(actor.getOrganization().getId(), id);
-        Invoice.InvoiceStatus previousStatus = invoice.getStatus();
-        if (invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
-                || invoice.getStatus() == Invoice.InvoiceStatus.PAID) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This invoice cannot be sent");
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
+        if (invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A cancelled invoice cannot be issued");
         }
-        if (invoice.getClient().getEmail() == null || invoice.getClient().getEmail().isBlank()) {
+        if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT) {
+            var today = LocalDate.now(invoiceZone(invoice));
+            validateDates(today, invoice.getDueDate());
+            invoice.setIssueDate(today);
+            invoice.setIssuedAt(LocalDateTime.now(ZoneOffset.UTC));
+            invoice.setIssueSnapshot(InvoiceIssueSnapshot.capture(invoice));
+            invoice.setStatus(invoice.outstanding().signum() == 0
+                    ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.SENT);
+            auditLogService.record("INVOICE_ISSUED", actor, "Invoice", invoice.getId().toString(),
+                    ipAddress, null, null, "SUCCESS");
+        }
+        return response(invoice, false, null);
+    }
+
+    @Transactional
+    public InvoiceResponse publish(String identity, Long id, String ipAddress) {
+        User actor = getActor(identity);
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
+        if (invoice.getIssuedAt() == null || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an active issued invoice can be published");
+        }
+        if (invoice.getPublishedAt() == null) {
+            invoice.setPublishedAt(LocalDateTime.now(ZoneOffset.UTC));
+            auditLogService.record("INVOICE_PUBLISHED", actor, "Invoice", invoice.getId().toString(),
+                    ipAddress, null, null, "SUCCESS");
+        }
+        return response(invoice, false, null);
+    }
+
+    @Transactional
+    public InvoiceResponse send(String identity, Long id, String ipAddress) {
+        User actor = getActor(identity);
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
+        requireIssuedForDelivery(invoice);
+        String recipient = invoice.getClient().getEmail();
+        if (recipient == null || recipient.isBlank()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "The client does not have an email address");
         }
-        try {
-            MimeMessage message = mailSender.createMimeMessage();
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
-            helper.setTo(invoice.getClient().getEmail());
-            if (invoice.getOrganization().getEmail() != null) {
-                helper.setFrom(invoice.getOrganization().getEmail());
-            }
-            helper.setSubject("Invoice " + invoice.getInvoiceNumber() + " from "
-                    + invoice.getOrganization().getName());
-            helper.setText("Please find invoice " + invoice.getInvoiceNumber()
-                    + " attached. The amount due is " + invoice.getGrandTotal()
-                    + " " + invoice.getOrganization().getCurrency() + ".");
-            helper.addAttachment(
-                    invoice.getInvoiceNumber() + ".pdf",
-                    new ByteArrayResource(invoicePdfService.generate(invoice)),
-                    "application/pdf");
-            mailSender.send(message);
-        } catch (MessagingException | MailException exception) {
-            throw new IllegalStateException("Invoice email could not be sent", exception);
-        }
-        if (invoice.getDueDate().isBefore(LocalDate.now())) {
-            invoice.setStatus(Invoice.InvoiceStatus.OVERDUE);
-            if (previousStatus != Invoice.InvoiceStatus.OVERDUE) {
-                invoice.getClient().setLatePaymentCount(invoice.getClient().getLatePaymentCount() + 1);
-            }
-        } else {
-            invoice.setStatus(Invoice.InvoiceStatus.SENT);
-        }
-        auditLogService.record(
-                "INVOICE_SENT", actor, "Invoice", invoice.getId().toString(),
+        delivery.queue(invoice, recipient);
+        auditLogService.record("INVOICE_EMAIL_QUEUED", actor, "Invoice", id.toString(),
                 ipAddress, null, null, "SUCCESS");
         return response(invoice, false, null);
     }
 
     @Transactional
-    public InvoiceResponse cancel(String email, Long id, String ipAddress) {
-        User actor = getActor(email);
-        Invoice invoice = getInvoice(actor.getOrganization().getId(), id);
-        if (invoice.getStatus() == Invoice.InvoiceStatus.PAID) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Paid invoices cannot be cancelled");
+    public InvoiceResponse recordDelivery(String identity, Long id, String ipAddress) {
+        User actor = getActor(identity);
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
+        requireIssuedForDelivery(invoice);
+        delivery.recordManualDelivery(invoice);
+        auditLogService.record("INVOICE_DELIVERED_MANUALLY", actor, "Invoice", id.toString(),
+                ipAddress, null, null, "SUCCESS");
+        return response(invoice, false, null);
+    }
+
+    private void requireIssuedForDelivery(Invoice invoice) {
+        if (invoice.getIssuedAt() == null || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an active issued invoice can be delivered");
         }
+    }
+
+    @Transactional
+    public InvoiceResponse cancel(String email, Long id, String reason, String ipAddress) {
+        User actor = getActor(email);
+        Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
+        if (invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
+            return response(invoice, false, null);
+        }
+        if (invoice.getAmountPaid().signum() > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Resolve the allocated payments before voiding");
+        }
+        if (invoice.getStatus() != Invoice.InvoiceStatus.DRAFT && (reason == null || reason.isBlank())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A reason is required to void an issued invoice");
+        }
+        if (reason != null && reason.strip().length() > 500) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Use 500 characters or fewer for the reason");
+        }
+        invoice.setVoidedAt(LocalDateTime.now(ZoneOffset.UTC));
+        invoice.setVoidReason(reason == null ? null : reason.strip());
         invoice.setStatus(Invoice.InvoiceStatus.CANCELLED);
         auditLogService.record(
                 "INVOICE_CANCELLED", actor, "Invoice", invoice.getId().toString(),
@@ -259,11 +305,21 @@ public class InvoiceService {
     @Scheduled(cron = "${app.invoice.overdue-scan-cron:0 10 0 * * *}")
     @Transactional
     public void markOverdueInvoices() {
-        List<Invoice> overdue = invoiceRepository.findAllByStatusAndDueDateBefore(
-                Invoice.InvoiceStatus.SENT, LocalDate.now());
-        for (Invoice invoice : overdue) {
-            invoice.setStatus(Invoice.InvoiceStatus.OVERDUE);
-            invoice.getClient().setLatePaymentCount(invoice.getClient().getLatePaymentCount() + 1);
+        LocalDate today = LocalDate.now(ZoneOffset.UTC);
+        java.util.LinkedHashMap<Long, Invoice> overdue = new java.util.LinkedHashMap<>();
+        invoiceRepository.findAllByStatusAndDueDateBefore(
+                Invoice.InvoiceStatus.SENT, today).forEach(invoice -> overdue.put(invoice.getId(), invoice));
+        invoiceRepository.findAllByStatusAndDueDateBefore(
+                Invoice.InvoiceStatus.PARTIALLY_PAID, today).forEach(invoice -> overdue.put(invoice.getId(), invoice));
+        for (Invoice invoice : overdue.values()) {
+            Invoice locked = lockInvoice(invoice.getOrganization().getId(), invoice.getId());
+            if ((locked.getStatus() == Invoice.InvoiceStatus.SENT
+                    || locked.getStatus() == Invoice.InvoiceStatus.PARTIALLY_PAID)
+                    && locked.outstanding().signum() > 0
+                    && locked.getDueDate().isBefore(today)) {
+                locked.setOverdue(true);
+                locked.getClient().setLatePaymentCount(locked.getClient().getLatePaymentCount() + 1);
+            }
         }
     }
 
@@ -296,7 +352,7 @@ public class InvoiceService {
         }
     }
 
-    private InvoiceResponse response(Invoice invoice, boolean duplicateWarning, String matchingInvoiceNumber) {
+    InvoiceResponse response(Invoice invoice, boolean duplicateWarning, String matchingInvoiceNumber) {
         List<LineItemResponse> items = invoice.getItems().stream()
                 .map(item -> new LineItemResponse(
                         item.getId(),
@@ -306,18 +362,36 @@ public class InvoiceService {
                         item.getUnitPrice(),
                         item.getLineTotal()))
                 .toList();
-        BigDecimal amountDue = invoice.getGrandTotal().subtract(invoice.getAmountPaid()).max(BigDecimal.ZERO);
         return new InvoiceResponse(
-                invoice.getId(), invoice.getInvoiceNumber(), invoice.getClient().getId(), invoice.getClient().getName(),
+                invoice.getId(), invoice.getInvoiceNumber(), invoice.getClient().getId(), invoice.documentDetails().getBilledName(),
                 invoice.getIssueDate(), invoice.getDueDate(), invoice.getStatus(), invoice.getSubtotal(),
                 invoice.getDiscountLabel(), invoice.getDiscountTotal(), invoice.getTaxLabel(), invoice.getTaxRate(),
-                invoice.getTaxTotal(), invoice.getGrandTotal(), invoice.getAmountPaid(), amountDue, invoice.getNotes(),
-                items, duplicateWarning, matchingInvoiceNumber);
+                invoice.getTaxTotal(), invoice.getGrandTotal(), invoice.getAmountPaid(), invoice.outstanding(), invoice.getNotes(),
+                items, duplicateWarning, matchingInvoiceNumber, isOverdue(invoice),
+                invoice.documentDetails().getIssuedCurrency(), invoice.isVisibleInPortal(),
+                invoice.getSelectedDiscountId(), invoice.getSelectedTaxId(), delivery.latestStatus(invoice));
     }
 
     private Invoice getInvoice(Long organizationId, Long invoiceId) {
         return invoiceRepository.findByIdAndOrganizationId(invoiceId, organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", invoiceId));
+    }
+
+    private Invoice lockInvoice(Long organizationId, Long invoiceId) {
+        return invoiceRepository.findForPaymentByIdAndOrganizationId(invoiceId, organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", invoiceId));
+    }
+
+    private boolean isOverdue(Invoice invoice) {
+        return invoice.getStatus() != Invoice.InvoiceStatus.DRAFT
+                && invoice.getStatus() != Invoice.InvoiceStatus.CANCELLED
+                && invoice.outstanding().signum() > 0
+                && invoice.getDueDate().isBefore(LocalDate.now(invoiceZone(invoice)));
+    }
+
+    private ZoneId invoiceZone(Invoice invoice) {
+        String timezone = invoice.getOrganization().getTimezone();
+        return timezone == null || timezone.isBlank() ? ZoneOffset.UTC : ZoneId.of(timezone);
     }
 
     private User getActor(String email) {

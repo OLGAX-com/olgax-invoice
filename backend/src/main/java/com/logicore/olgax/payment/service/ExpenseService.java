@@ -1,5 +1,6 @@
 package com.logicore.olgax.payment.service;
 
+import com.logicore.olgax.common.security.BranchScope;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.auth.service.AuditLogService;
@@ -57,8 +58,10 @@ public class ExpenseService {
     @Transactional
     public ExpenseResponse create(String email, ExpenseRequest request, String ipAddress) {
         User actor = getActor(email);
-        validateRequest(actor, request);
+        Long branchId = request.branchId() == null ? BranchScope.branchForInsert() : request.branchId();
+        validateRequest(actor, branchId, request);
         Expense expense = Expense.create(actor.getOrganization());
+        expense.setBranchId(branchId);
         applyRequest(expense, request, request.receiptImageUrl());
         Expense saved = expenseRepository.save(expense);
         auditLogService.record(
@@ -71,7 +74,7 @@ public class ExpenseService {
     public ExpenseResponse update(String email, Long id, ExpenseRequest request, String ipAddress) {
         User actor = getActor(email);
         Expense expense = getExpense(actor.getOrganization().getId(), id);
-        validateRequest(actor, request);
+        validateRequest(actor, expense.getBranchId(), request);
         String receiptUrl = request.receiptImageUrl() == null
                 ? expense.getReceiptImageUrl() : request.receiptImageUrl();
         applyRequest(expense, request, receiptUrl);
@@ -94,7 +97,7 @@ public class ExpenseService {
         ocrReceiptService.deleteReceiptIfUnreferenced(email, receiptUrl);
     }
 
-    private void validateRequest(User actor, ExpenseRequest request) {
+    private void validateRequest(User actor, Long branchId, ExpenseRequest request) {
         if (!CATEGORIES.contains(request.category().trim())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "Category must be one of: " + String.join(", ", CATEGORIES));
@@ -102,13 +105,23 @@ public class ExpenseService {
         if (request.expenseDate().isAfter(LocalDate.now())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Expense date cannot be in the future");
         }
-        ocrReceiptService.validateReceiptUrl(actor.getOrganization().getId(), request.receiptImageUrl());
+        if (request.paidOn() != null && request.paidOn().isAfter(LocalDate.now())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Settlement date cannot be in the future");
+        }
+        ocrReceiptService.validateReceiptUrl(actor, branchId, request.receiptImageUrl());
     }
 
     private void applyRequest(Expense expense, ExpenseRequest request, String receiptImageUrl) {
         expense.setVendor(request.vendor().trim());
         expense.setAmount(request.amount());
         expense.setExpenseDate(request.expenseDate());
+        if (Boolean.FALSE.equals(request.paid())) {
+            expense.setPaidOn(null);
+            expense.setPaymentStatus(Expense.PaymentStatus.UNPAID);
+        } else if (request.paid() != null || expense.getId() == null) {
+            expense.setPaidOn(request.paidOn() == null ? request.expenseDate() : request.paidOn());
+            expense.setPaymentStatus(Expense.PaymentStatus.PAID);
+        }
         expense.setCategory(request.category().trim());
         expense.setReceiptImageUrl(receiptImageUrl);
         expense.setOcrRawText(normalize(request.ocrRawText()));
@@ -118,6 +131,13 @@ public class ExpenseService {
         expense.setRequiresManualCheck(
                 !request.reviewed() && (request.requiresManualCheck() || lowConfidence));
         expense.setNotes(normalize(request.notes()));
+        if (request.approvalStatus() != null && !request.approvalStatus().isBlank()) {
+            try {
+                expense.setApprovalStatus(Expense.ApprovalStatus.valueOf(request.approvalStatus().trim().toUpperCase()));
+            } catch (IllegalArgumentException exception) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid expense approval status");
+            }
+        }
     }
 
     private Expense getExpense(Long organizationId, Long id) {

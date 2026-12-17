@@ -26,5 +26,11 @@ public record InvoiceResponse(
         String notes,
         List<LineItemResponse> items,
         boolean duplicateWarning,
-        String matchingInvoiceNumber) {
+        String matchingInvoiceNumber,
+        boolean overdue,
+        String currency,
+        boolean published,
+        Long selectedDiscountId,
+        Long selectedTaxId,
+        String deliveryStatus) {
 }

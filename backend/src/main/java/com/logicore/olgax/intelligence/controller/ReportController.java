@@ -34,8 +34,9 @@ public class ReportController {
             Authentication authentication,
             @PathVariable ReportType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return reportingService.generate(authentication.getName(), type, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long branchId) {
+        return reportingService.generate(authentication.getName(), type, from, to, branchId);
     }
 
     @GetMapping("/{type}/export-csv")
@@ -43,8 +44,9 @@ public class ReportController {
             Authentication authentication,
             @PathVariable ReportType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        FinancialReportResponse report = reportingService.generate(authentication.getName(), type, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long branchId) {
+        FinancialReportResponse report = reportingService.generate(authentication.getName(), type, from, to, branchId);
         byte[] content = reportingService.exportCsv(report);
         return ResponseEntity.ok()
                 .contentType(new MediaType("text", "csv"))

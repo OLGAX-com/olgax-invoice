@@ -59,6 +59,14 @@ public class ClientPortalController {
         return portalService.checkout(authentication.getName(), id, request.provider());
     }
 
+    @GetMapping("/payments/{id}/receipt")
+    public ResponseEntity<byte[]> receipt(Authentication authentication, @PathVariable Long id) {
+        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename("receipt-" + id + ".pdf").build().toString())
+                .body(portalService.receipt(authentication.getName(), id));
+    }
+
     @PostMapping("/assistant/query")
     public AssistantQueryResponse query(
             Authentication authentication, @Valid @RequestBody AssistantQueryRequest request) {

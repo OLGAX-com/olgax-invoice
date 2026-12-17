@@ -61,21 +61,21 @@ export function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      <SectionHeading title="Financial dashboard" subtitle="A tenant-scoped view of revenue, receivables, and cash flow." />
+      <SectionHeading title="Financial dashboard" subtitle={`Cash receipts, paid expenses, and receivables in ${currency}.`} />
       {error && <Feedback type="error" message={error} />}
       {!summary && !error && <p className="text-sm text-muted">Loading financial summary...</p>}
       {summary && (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <MetricCard label="Total revenue" value={money(summary.totalRevenue, currency)} />
+            <MetricCard label="Net cash receipts" value={money(summary.totalRevenue, currency)} />
             <MetricCard label="Outstanding invoices" value={money(summary.outstandingBalance, currency)} />
-            <MetricCard label="Monthly expenses" value={money(summary.monthlyExpenses, currency)} />
+            <MetricCard label="Expenses paid this month" value={money(summary.monthlyExpenses, currency)} />
             <MetricCard label="90-day forecast growth" value={`${summary.projected90DayGrowth.toFixed(1)}%`}
               context="Projected net cash flow compared with the previous 90 days" />
           </div>
 
           <section className="space-y-4 rounded-card border border-border bg-surface p-5">
-            <h2 className="font-semibold text-text">Revenue vs expenses</h2>
+            <h2 className="font-semibold text-text">Net receipts and paid expenses</h2>
             <TrendChart data={summary.monthlyTrends} />
           </section>
 
