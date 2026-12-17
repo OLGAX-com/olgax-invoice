@@ -1,13 +1,16 @@
-
 package com.olgax.invoice.payment.controller;
 
 import com.olgax.invoice.payment.dto.PaymentRequest;
 import com.olgax.invoice.payment.dto.PaymentResponse;
 import com.olgax.invoice.payment.service.PaymentService;
+import com.olgax.invoice.payment.service.PaymentReceiptService;
 
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -20,7 +23,8 @@ public class PaymentController {
 
     private final PaymentService paymentService;
 
-    // Record a payment
+    private final PaymentReceiptService paymentReceiptService;
+
     @PostMapping
     public ResponseEntity<PaymentResponse> recordPayment(
             @Valid @RequestBody PaymentRequest request) {
@@ -30,7 +34,6 @@ public class PaymentController {
                 .body(paymentService.recordPayment(request));
     }
 
-    // Get all payments
     @GetMapping
     public ResponseEntity<List<PaymentResponse>> getAllPayments(
             @RequestParam Long organizationId) {
@@ -39,7 +42,6 @@ public class PaymentController {
                 paymentService.getAllPayments(organizationId));
     }
 
-    // Get payment details
     @GetMapping("/{id}")
     public ResponseEntity<PaymentResponse> getPaymentById(
             @PathVariable Long id,
@@ -48,5 +50,24 @@ public class PaymentController {
         return ResponseEntity.ok(
                 paymentService.getPaymentById(
                         id, organizationId));
+    }
+
+    @GetMapping("/{id}/receipt")
+    public ResponseEntity<byte[]> downloadReceipt(
+            @PathVariable Long id,
+            @RequestParam Long organizationId) {
+
+        byte[] pdf = paymentReceiptService
+                .generateReceipt(id, organizationId);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=receipt-"
+                                + id + ".pdf")
+                .header(HttpHeaders.CACHE_CONTROL, "no-store")
+                .contentLength(pdf.length)
+                .body(pdf);
     }
 }
