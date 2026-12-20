@@ -6,6 +6,7 @@ import { PaymentsPage } from './pages/PaymentsPage'
 import { PaymentAnomaliesPage } from './pages/PaymentAnomaliesPage'
 import { ExpensesPage } from './pages/ExpensesPage'
 import { BankSlipsPage } from './pages/BankSlipsPage'
+import PaymentRemindersPage from './pages/PaymentRemindersPage';
 
 const menus = [
   {
@@ -62,6 +63,8 @@ function App() {
             <ExpensesPage />
         ) : path === '/bank-slips' ? (
             <BankSlipsPage />
+        ) : path === '/reminders' ? (
+            <PaymentRemindersPage />
         ) : (
             <div className="space-y-6">
 
