@@ -106,5 +106,4 @@ class RecordPaymentRequestTest {
                         null, null);
 
         assertTrue(validator.validate(request).isEmpty());
-    }
-}   
+    } }
