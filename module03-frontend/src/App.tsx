@@ -7,6 +7,7 @@ import { PaymentAnomaliesPage } from './pages/PaymentAnomaliesPage'
 import { ExpensesPage } from './pages/ExpensesPage'
 import { BankSlipsPage } from './pages/BankSlipsPage'
 import PaymentRemindersPage from './pages/PaymentRemindersPage';
+import OnlineCheckoutPage from './pages/OnlineCheckoutPage';
 
 const menus = [
   {
@@ -42,8 +43,11 @@ const menus = [
 ]
 
 function App() {
-  const [path, setPath] = useState('/payments')
-
+  const [path, setPath] = useState(
+      window.location.pathname.startsWith('/payment/')
+          ? '/checkout'
+          : '/payments',
+  );
   const currentPage = menus.find(
       (menu) => menu.path === path
   )
@@ -65,6 +69,8 @@ function App() {
             <BankSlipsPage />
         ) : path === '/reminders' ? (
             <PaymentRemindersPage />
+        ) : path === '/checkout' ? (
+            <OnlineCheckoutPage />
         ) : (
             <div className="space-y-6">
 
