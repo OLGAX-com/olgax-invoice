@@ -143,8 +143,6 @@ class ExpenseServiceTest {
     @Test
     void savesExpenseWithNormalizedCategory() {
         when(user.getOrganization()).thenReturn(organization);
-        when(organization.getId()).thenReturn(9L);
-
         ExpenseRequest request = new ExpenseRequest(
                 "Test Vendor",
                 new BigDecimal("100.00"),
