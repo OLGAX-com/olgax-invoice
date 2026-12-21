@@ -22,6 +22,14 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 
+/**
+ * Module 1 security and domain service for Invitation Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Service
 public class InvitationService {
     private final SecureRandom random = new SecureRandom();
@@ -32,6 +40,15 @@ public class InvitationService {
     private final CurrentUserAccess access;
     private final PasswordEncoder passwords;
 
+/**
+ * Executes the invitation service operation for Module 1.
+ * @param jdbc the jdbc used to complete this operation
+ * @param organizations the organizations used to complete this operation
+ * @param clients the clients used to complete this operation
+ * @param users the users used to complete this operation
+ * @param access the access used to complete this operation
+ * @param passwords the passwords used to complete this operation
+ */
     public InvitationService(JdbcTemplate jdbc, OrganizationRepository organizations, ClientRepository clients,
                              UserRepository users, CurrentUserAccess access, PasswordEncoder passwords) {
         this.jdbc = jdbc;
@@ -42,11 +59,29 @@ public class InvitationService {
         this.passwords = passwords;
     }
 
+/**
+ * Executes the issue operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @param email the email used to complete this operation
+ * @param fullName the full name used to complete this operation
+ * @param clientId the client id used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId) {
         return issue(identity, email, fullName, clientId, clientId == null ? RoleType.MANAGER : RoleType.CLIENT, null);
     }
 
+/**
+ * Executes the issue operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @param email the email used to complete this operation
+ * @param fullName the full name used to complete this operation
+ * @param clientId the client id used to complete this operation
+ * @param requestedRole the requested role used to complete this operation
+ * @param branchId the branch id used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId, RoleType requestedRole, Long branchId) {
         User actor = access.requireOrganizationStaff(identity);
@@ -77,6 +112,12 @@ public class InvitationService {
         return token;
     }
 
+/**
+ * Executes the accept operation for Module 1.
+ * @param token the token used to complete this operation
+ * @param password the password used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public RoleType accept(String token, String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {

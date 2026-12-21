@@ -28,6 +28,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+/**
+ * Provides the reporting service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ReportingService {
 
@@ -38,6 +43,13 @@ public class ReportingService {
     private final PaymentRepository paymentRepository;
     private final ExpenseRepository expenseRepository;
 
+/**
+ * Executes the reporting service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param expenseRepository input supplied for the operation
+ */
     public ReportingService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -49,11 +61,28 @@ public class ReportingService {
         this.expenseRepository = expenseRepository;
     }
 
+/**
+ * Executes the generate operation for this service.
+ * @param email input supplied for the operation
+ * @param type input supplied for the operation
+ * @param from input supplied for the operation
+ * @param to input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public FinancialReportResponse generate(String email, ReportType type, LocalDate from, LocalDate to) {
         return generate(email, type, from, to, null);
     }
 
+/**
+ * Executes the generate operation for this service.
+ * @param email input supplied for the operation
+ * @param type input supplied for the operation
+ * @param from input supplied for the operation
+ * @param to input supplied for the operation
+ * @param branchId input supplied for the operation
+ * @return the operation result
+ */
     public FinancialReportResponse generate(String email, ReportType type, LocalDate from, LocalDate to, Long branchId) {
         User actor = getActor(email);
         LocalDate start = from == null ? LocalDate.of(1970, 1, 1) : from;
@@ -70,6 +99,11 @@ public class ReportingService {
         };
     }
 
+/**
+ * Executes the export csv operation for this service.
+ * @param report input supplied for the operation
+ * @return the operation result
+ */
     public byte[] exportCsv(FinancialReportResponse report) {
         List<String> columns;
         if (!report.rows().isEmpty()) {

@@ -1,3 +1,8 @@
+/**
+ * Notifications Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, Callout, DataTable, EmptyState, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'

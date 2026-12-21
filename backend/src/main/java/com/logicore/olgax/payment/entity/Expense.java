@@ -25,6 +25,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the expense entity for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "expenses")

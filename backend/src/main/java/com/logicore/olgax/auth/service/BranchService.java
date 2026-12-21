@@ -16,6 +16,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Module 1 security and domain service for Branch Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Service
 public class BranchService {
     private final BranchRepository branches;
@@ -23,6 +31,13 @@ public class BranchService {
     private final CurrentUserAccess access;
     private final JdbcTemplate jdbc;
 
+/**
+ * Executes the branch service operation for Module 1.
+ * @param branches the branches used to complete this operation
+ * @param users the users used to complete this operation
+ * @param access the access used to complete this operation
+ * @param jdbc the jdbc used to complete this operation
+ */
     public BranchService(BranchRepository branches, UserRepository users, CurrentUserAccess access, JdbcTemplate jdbc) {
         this.branches = branches;
         this.users = users;
@@ -30,17 +45,31 @@ public class BranchService {
         this.jdbc = jdbc;
     }
 
+/**
+ * Executes the list operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public List<Branch> list(String identity) {
         var actor = access.requireOrganizationStaff(identity);
         return access.permittedBranches(actor, actor.getOrganization().getId());
     }
 
+/**
+ * Executes the create operation for Module 1.
+ * @param name the name used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public Branch create(String name) {
         return branches.save(Branch.create(organizationId(), name.strip()));
     }
 
+/**
+ * Executes the close operation for Module 1.
+ * @param id the id used to complete this operation
+ */
     @Transactional
     public void close(Long id) {
         long organizationId = organizationId();
@@ -52,6 +81,11 @@ public class BranchService {
         branch.close();
     }
 
+/**
+ * Executes the assign operation for Module 1.
+ * @param userId the user id used to complete this operation
+ * @param branchIds the branch ids used to complete this operation
+ */
     @Transactional
     public void assign(Long userId, Set<Long> branchIds) {
         long organizationId = organizationId();
@@ -74,6 +108,11 @@ public class BranchService {
         }
     }
 
+/**
+ * Executes the assignments operation for Module 1.
+ * @param userId the user id used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public List<Long> assignments(Long userId) {
         long organizationId = organizationId();

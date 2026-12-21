@@ -18,6 +18,14 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+/**
+ * Spring security configuration component for Jwt Service that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Service
 public class JwtService {
 
@@ -73,6 +81,8 @@ public class JwtService {
             throw new IllegalArgumentException("A client ID is required for CLIENT tokens");
         }
 
+        // Identity, role, tenant, and token-type claims drive authorization after signature
+        // validation; a separate subject and identifier keep token identity and replay checks explicit.
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());

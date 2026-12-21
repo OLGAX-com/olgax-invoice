@@ -1,3 +1,9 @@
+/**
+ * Invitation acceptance component/module.
+ * Purpose: Validates an invitation and completes account setup for the invited organization or branch user.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /invitations and authentication endpoints.
+ */
 import { useState, type FormEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
 import api from '../../../lib/axios'

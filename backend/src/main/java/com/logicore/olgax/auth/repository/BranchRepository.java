@@ -6,6 +6,14 @@ import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
+/**
+ * Spring Data repository for Branch Repository, providing persistence and lookup operations for Module 1 records.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public interface BranchRepository extends JpaRepository<Branch, Long> {
     List<Branch> findAllByOrganizationIdOrderByDefaultBranchDescIdAsc(Long organizationId);
 

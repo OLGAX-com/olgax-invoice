@@ -1,3 +1,9 @@
+/**
+ * Organization settings component/module.
+ * Purpose: Displays and updates organization configuration and organization-level administration.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /organizations.
+ */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'

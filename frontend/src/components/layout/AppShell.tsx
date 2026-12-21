@@ -1,3 +1,8 @@
+/**
+ * App Shell component/module.
+ * Props are declared by the component types in this module.
+ * API integration: no direct HTTP calls are made in this module.
+ */
  import React, { useState } from 'react';
  import { Badge, Logo, NavItem } from '../ui';
  import { useAuth } from '../../context/useAuth';

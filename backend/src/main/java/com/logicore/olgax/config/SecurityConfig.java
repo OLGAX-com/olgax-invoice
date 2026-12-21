@@ -20,6 +20,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 import java.util.Arrays;
 
+/**
+ * Spring security configuration component for Security Config that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -67,6 +75,7 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
+        // BCrypt adds a per-password salt and work factor, avoiding reversible/stored plaintext passwords.
         return new BCryptPasswordEncoder();
     }
 

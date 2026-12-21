@@ -1,3 +1,9 @@
+/**
+ * Shared Axios API client component/module.
+ * Purpose: Centralizes API base URL, credentials, and request/response behavior for Module 1 and other backend calls.
+ * Props/state: No component props; the module exports a configured shared HTTP client.
+ * Backend API: backend API routes.
+ */
 import axios from 'axios'
 import type { AuthResponse } from '../context/auth-context'
 

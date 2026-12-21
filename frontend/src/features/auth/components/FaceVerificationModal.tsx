@@ -1,3 +1,9 @@
+/**
+ * Face verification modal component/module.
+ * Purpose: Coordinates webcam capture, fallback behavior, and face verification with the authentication backend.
+ * Props/state: Component props are declared alongside the component; authentication and branch state are integrated through hooks/context.
+ * Backend API: /auth face verification.
+ */
 import { useEffect, useRef, useState } from 'react'
 import { Button, Callout, Dialog, Feedback } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
@@ -21,6 +27,7 @@ export function FaceVerificationModal({
 }: FaceVerificationModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  // Capture state is kept separate from modal UI state so webcam/capture failures can use a safe fallback.
   const [cameraUnavailable, setCameraUnavailable] = useState(() => !navigator.mediaDevices?.getUserMedia)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')

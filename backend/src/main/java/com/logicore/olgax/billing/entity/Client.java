@@ -20,6 +20,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the client entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "clients")
 @Getter

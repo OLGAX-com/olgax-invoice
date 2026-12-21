@@ -20,6 +20,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Module 1 security and domain service for Organization Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Service
 public class OrganizationService {
 
@@ -27,6 +35,12 @@ public class OrganizationService {
     private final AuditLogService auditLogService;
     private final CurrentUserAccess currentUserAccess;
 
+/**
+ * Executes the organization service operation for Module 1.
+ * @param userRepository the user repository used to complete this operation
+ * @param auditLogService the audit log service used to complete this operation
+ * @param currentUserAccess the current user access used to complete this operation
+ */
     public OrganizationService(
             UserRepository userRepository,
             AuditLogService auditLogService,
@@ -36,11 +50,23 @@ public class OrganizationService {
         this.currentUserAccess = currentUserAccess;
     }
 
+/**
+ * Executes the get organization operation for Module 1.
+ * @param email the email used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public OrganizationResponse getOrganization(String email) {
         return OrganizationResponse.from(getUser(email).getOrganization());
     }
 
+/**
+ * Executes the update organization operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public OrganizationResponse updateOrganization(
             String email, OrganizationUpdateRequest request, String ipAddress) {
@@ -73,6 +99,11 @@ public class OrganizationService {
         return OrganizationResponse.from(organization);
     }
 
+/**
+ * Executes the get users operation for Module 1.
+ * @param email the email used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public List<UserResponse> getUsers(String email) {
         User actor = requireAdmin(email);
@@ -80,6 +111,11 @@ public class OrganizationService {
                 .stream().map(UserResponse::from).toList();
     }
 
+/**
+ * Executes the get branches operation for Module 1.
+ * @param email the email used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public List<BranchResponse> getBranches(String email) {
         User actor = currentUserAccess.requireOrganizationStaff(email);
@@ -89,6 +125,14 @@ public class OrganizationService {
                 .toList();
     }
 
+/**
+ * Executes the update role operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param userId the user id used to complete this operation
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public UserResponse updateRole(
             String email, Long userId, RoleUpdateRequest request, String ipAddress) {
@@ -110,6 +154,16 @@ public class OrganizationService {
         return UserResponse.from(target);
     }
 
+/**
+ * Executes the get audit logs operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param action the action used to complete this operation
+ * @param from the from used to complete this operation
+ * @param to the to used to complete this operation
+ * @param page the page used to complete this operation
+ * @param size the size used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public AuditSummaryResponse getAuditLogs(
             String email, String action, LocalDate from, LocalDate to, int page, int size) {

@@ -21,6 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * Provides the client controller controller for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/clients")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")

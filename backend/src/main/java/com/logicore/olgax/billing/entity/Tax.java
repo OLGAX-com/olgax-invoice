@@ -17,6 +17,11 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Provides the tax entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "taxes")
 @Getter

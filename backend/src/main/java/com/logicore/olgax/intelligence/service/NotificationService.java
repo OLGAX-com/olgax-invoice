@@ -30,6 +30,11 @@ import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
+/**
+ * Provides the notification service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class NotificationService {
 
@@ -41,6 +46,14 @@ public class NotificationService {
     private final NotificationAlertRepository alertRepository;
     private final ReminderRuleRepository reminderRuleRepository;
 
+/**
+ * Executes the notification service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param clientRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param alertRepository input supplied for the operation
+ * @param reminderRuleRepository input supplied for the operation
+ */
     public NotificationService(
             UserRepository userRepository,
             ClientRepository clientRepository,
@@ -54,6 +67,11 @@ public class NotificationService {
         this.reminderRuleRepository = reminderRuleRepository;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public NotificationCenterResponse list(String email) {
         User actor = getActor(email);
@@ -77,6 +95,12 @@ public class NotificationService {
         return new NotificationCenterResponse(unread, alerts);
     }
 
+/**
+ * Executes the mark read operation for this service.
+ * @param email input supplied for the operation
+ * @param alertId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public NotificationAlertDto markRead(String email, Long alertId) {
         User actor = getActor(email);
@@ -96,6 +120,12 @@ public class NotificationService {
         return NotificationAlertDto.from(alert);
     }
 
+/**
+ * Executes the save reminder rule operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ReminderRuleDto saveReminderRule(String email, ReminderRuleRequest request) {
         User actor = getActor(email);
@@ -116,6 +146,11 @@ public class NotificationService {
         return ReminderRuleDto.from(reminderRuleRepository.save(rule));
     }
 
+/**
+ * Executes the get reminder rule operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public ReminderRuleDto getReminderRule(String email) {
         User actor = getActor(email);
@@ -125,6 +160,9 @@ public class NotificationService {
                 .orElseGet(() -> new ReminderRuleDto(3, 1, 7, DEFAULT_MINIMUM_BALANCE, false));
     }
 
+/**
+ * Executes the check reminders operation for this service.
+ */
     @Scheduled(cron = "0 */15 * * * *", zone = "UTC")
     @Transactional
     public void checkReminders() {

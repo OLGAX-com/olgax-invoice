@@ -39,6 +39,11 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Provides the ocr receipt service service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class OcrReceiptService {
 
@@ -60,6 +65,9 @@ public class OcrReceiptService {
     private final Path receiptRoot;
     private final String tessdataPath;
 
+/**
+ * Executes the ocr receipt service operation for this service.
+ */
     public OcrReceiptService(
             UserRepository userRepository,
             ExpenseRepository expenseRepository,
@@ -73,6 +81,12 @@ public class OcrReceiptService {
         this.tessdataPath = tessdataPath;
     }
 
+/**
+ * Executes the extract operation for this service.
+ * @param email input supplied for the operation
+ * @param upload input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public OcrExtractionResponse extract(String email, MultipartFile upload) {
         User actor = getActor(email);
@@ -132,6 +146,13 @@ public class OcrReceiptService {
                 ocrResult.text());
     }
 
+/**
+ * Executes the read receipt operation for this service.
+ * @param email input supplied for the operation
+ * @param organizationId input supplied for the operation
+ * @param filename input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public ReceiptFile readReceipt(String email, Long organizationId, String filename) {
         User actor = getActor(email);
@@ -157,6 +178,11 @@ public class OcrReceiptService {
         }
     }
 
+/**
+ * Executes the delete receipt if unreferenced operation for this service.
+ * @param email input supplied for the operation
+ * @param receiptImageUrl input supplied for the operation
+ */
     @Transactional
     public void deleteReceiptIfUnreferenced(String email, String receiptImageUrl) {
         User actor = getActor(email);
@@ -180,6 +206,12 @@ public class OcrReceiptService {
         }
     }
 
+/**
+ * Executes the validate receipt url operation for this service.
+ * @param actor input supplied for the operation
+ * @param branchId input supplied for the operation
+ * @param receiptImageUrl input supplied for the operation
+ */
     public void validateReceiptUrl(User actor, Long branchId, String receiptImageUrl) {
         Long organizationId = actor.getOrganization().getId();
         if (receiptImageUrl == null || receiptImageUrl.isBlank()) return;

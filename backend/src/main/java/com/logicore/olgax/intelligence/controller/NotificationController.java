@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Provides the notification controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/notifications")
 public class NotificationController {

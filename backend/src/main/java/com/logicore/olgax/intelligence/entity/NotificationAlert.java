@@ -27,6 +27,11 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 
+/**
+ * Provides the notification alert entity for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "notification_alerts")

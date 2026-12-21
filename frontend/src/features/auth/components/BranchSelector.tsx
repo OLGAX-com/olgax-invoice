@@ -1,3 +1,9 @@
+/**
+ * Branch selector component/module.
+ * Purpose: Presents available branches and persists the selected branch scope for the current session.
+ * Props/state: Component props are declared alongside the component; authentication and branch state are integrated through hooks/context.
+ * Backend API: branch and current-context endpoints.
+ */
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'

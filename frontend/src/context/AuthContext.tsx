@@ -1,3 +1,9 @@
+/**
+ * Authentication context component/module.
+ * Purpose: Owns authenticated-user, session, role, and branch state and exposes login/logout/context operations to consumers.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/session endpoints.
+ */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import api from '../lib/axios'
 import { AuthContext, type AuthContextValue, type AuthUser, type AuthResponse } from './auth-context'

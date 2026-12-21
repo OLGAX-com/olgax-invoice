@@ -1,3 +1,9 @@
+/**
+ * Client registration component/module.
+ * Purpose: Collects client account details and completes the invited or direct client enrollment flow.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/register-client.
+ */
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'

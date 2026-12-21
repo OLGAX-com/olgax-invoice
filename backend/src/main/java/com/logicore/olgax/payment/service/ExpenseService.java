@@ -19,6 +19,11 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Provides the expense service service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ExpenseService {
 
@@ -31,6 +36,13 @@ public class ExpenseService {
     private final OcrReceiptService ocrReceiptService;
     private final AuditLogService auditLogService;
 
+/**
+ * Executes the expense service operation for this service.
+ * @param expenseRepository input supplied for the operation
+ * @param userRepository input supplied for the operation
+ * @param ocrReceiptService input supplied for the operation
+ * @param auditLogService input supplied for the operation
+ */
     public ExpenseService(
             ExpenseRepository expenseRepository,
             UserRepository userRepository,
@@ -42,6 +54,15 @@ public class ExpenseService {
         this.auditLogService = auditLogService;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @param category input supplied for the operation
+ * @param needsReview input supplied for the operation
+ * @param from input supplied for the operation
+ * @param to input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<ExpenseResponse> list(
             String email, String category, Boolean needsReview, LocalDate from, LocalDate to) {
@@ -55,6 +76,13 @@ public class ExpenseService {
                 .stream().map(ExpenseResponse::from).toList();
     }
 
+/**
+ * Executes the create operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ExpenseResponse create(String email, ExpenseRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -70,6 +98,14 @@ public class ExpenseService {
         return ExpenseResponse.from(saved);
     }
 
+/**
+ * Executes the update operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ExpenseResponse update(String email, Long id, ExpenseRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -84,6 +120,12 @@ public class ExpenseService {
         return ExpenseResponse.from(expense);
     }
 
+/**
+ * Executes the delete operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ */
     @Transactional
     public void delete(String email, Long id, String ipAddress) {
         User actor = getActor(email);

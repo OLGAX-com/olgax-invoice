@@ -3,6 +3,14 @@ package com.logicore.olgax.auth.dto;
 import com.logicore.olgax.auth.entity.RoleType;
 import com.logicore.olgax.auth.entity.User;
 
+/**
+ * API data contract for User Response used in Module 1 authentication and organization-management flows.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public record UserResponse(
         Long id,
         String fullName,

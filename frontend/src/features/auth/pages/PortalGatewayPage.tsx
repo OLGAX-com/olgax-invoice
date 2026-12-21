@@ -1,3 +1,9 @@
+/**
+ * Portal gateway component/module.
+ * Purpose: Routes portal users into the appropriate authenticated destination and preserves the account role selected for entry.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth and portal routes.
+ */
 const adminFeatures = [
   'Invoices & quotations',
   'OCR expense tracking',

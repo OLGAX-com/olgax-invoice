@@ -2,6 +2,14 @@ package com.logicore.olgax.auth.dto;
 
 import com.logicore.olgax.auth.entity.Branch;
 
+/**
+ * API data contract for Branch Response used in Module 1 authentication and organization-management flows.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public record BranchResponse(
         Long id,
         String name,

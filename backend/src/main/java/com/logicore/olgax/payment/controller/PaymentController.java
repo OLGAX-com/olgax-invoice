@@ -27,6 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * Provides the payment controller controller for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/payments")
 public class PaymentController {

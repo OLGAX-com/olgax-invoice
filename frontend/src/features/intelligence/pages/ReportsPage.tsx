@@ -1,3 +1,8 @@
+/**
+ * Reports Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useMemo, useState } from 'react'
 import { Button, DataTable, EmptyState, Feedback, Input, SectionHeading } from '../../../components/ui'
 import api from '../../../lib/axios'

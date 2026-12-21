@@ -28,6 +28,11 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Provides the payment service service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class PaymentService {
 
@@ -39,6 +44,9 @@ public class PaymentService {
     private final boolean demoCheckoutEnabled;
     private final ConcurrentHashMap<String, DemoCheckout> demoCheckouts = new ConcurrentHashMap<>();
 
+/**
+ * Executes the payment service operation for this service.
+ */
     public PaymentService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -54,6 +62,13 @@ public class PaymentService {
         this.demoCheckoutEnabled = demoCheckoutEnabled;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @param invoiceId input supplied for the operation
+ * @param status input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<PaymentResponse> list(String email, Long invoiceId, Payment.PaymentStatus status) {
         Long organizationId = getActor(email).getOrganization().getId();
@@ -73,6 +88,11 @@ public class PaymentService {
         return payments.stream().map(PaymentResponse::from).toList();
     }
 
+/**
+ * Executes the anomalies operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<PaymentResponse> anomalies(String email) {
         Long organizationId = getActor(email).getOrganization().getId();
@@ -81,6 +101,13 @@ public class PaymentService {
                 .stream().map(PaymentResponse::from).toList();
     }
 
+/**
+ * Executes the record operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public PaymentResponse record(String email, RecordPaymentRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -123,6 +150,14 @@ public class PaymentService {
         return PaymentResponse.from(saved);
     }
 
+/**
+ * Executes the refund operation for this service.
+ * @param email input supplied for the operation
+ * @param paymentId input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public PaymentResponse refund(String email, Long paymentId, RefundRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -197,6 +232,14 @@ public class PaymentService {
         return PaymentResponse.from(saved);
     }
 
+/**
+ * Executes the resolve anomaly operation for this service.
+ * @param email input supplied for the operation
+ * @param paymentId input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public PaymentResponse resolveAnomaly(
             String email,
@@ -241,10 +284,20 @@ public class PaymentService {
         return PaymentResponse.from(approved);
     }
 
+/**
+ * Executes the is demo checkout enabled operation for this service.
+ * @return the operation result
+ */
     public boolean isDemoCheckoutEnabled() {
         return demoCheckoutEnabled;
     }
 
+/**
+ * Executes the receipt operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public byte[] receipt(String identity, Long id) {
         User actor = getActor(identity);
@@ -253,6 +306,12 @@ public class PaymentService {
         return PaymentReceiptPdf.generate(payment);
     }
 
+/**
+ * Executes the checkout operation for this service.
+ * @param identity input supplied for the operation
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public GatewayCheckoutResponse checkout(String identity, GatewayCheckoutRequest request) {
         if (!demoCheckoutEnabled) {
@@ -270,6 +329,11 @@ public class PaymentService {
                 invoice.outstanding(), invoice.documentDetails().getIssuedCurrency(), true);
     }
 
+/**
+ * Executes the webhook operation for this service.
+ * @param payload input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public PaymentResponse webhook(WebhookPayload payload) {
         if (!demoCheckoutEnabled) {
