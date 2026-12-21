@@ -1,7 +1,8 @@
 /**
- * Security Audit Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Security audit component/module.
+ * Purpose: Displays authentication and account-security events for review and troubleshooting.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /audit/security endpoints.
  */
 import { useEffect, useState } from 'react'
 import { Badge, DataTable, Feedback, MetricCard, SectionHeading } from '../../../components/ui'

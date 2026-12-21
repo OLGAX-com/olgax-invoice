@@ -23,10 +23,13 @@ import java.time.LocalDate;
 import java.util.List;
 
 /**
- * Provides the organization controller controller for the Auth module.
+ * HTTP entry point for Organization Controller; exposes protected Module 1 workflows and enforces the authentication or authorization boundary.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @RestController
 @RequestMapping("/api/org")
 public class OrganizationController {

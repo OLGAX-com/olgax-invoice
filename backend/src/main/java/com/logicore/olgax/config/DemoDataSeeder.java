@@ -42,10 +42,13 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Provides the demo data seeder config for the Olgax module.
+ * Spring security configuration component for Demo Data Seeder that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Component
 @ConditionalOnProperty(name = "app.demo-seed.enabled", havingValue = "true", matchIfMissing = true)
 public class DemoDataSeeder implements CommandLineRunner {

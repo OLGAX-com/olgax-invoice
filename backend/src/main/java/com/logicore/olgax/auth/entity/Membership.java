@@ -22,10 +22,13 @@ import java.util.Set;
 import java.time.LocalDateTime;
 
 /**
- * Provides the membership entity for the Auth module.
+ * Persistent Module 1 data model for Membership, representing authentication or organization-management state.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Entity
 @Table(name = "memberships")
 @Getter

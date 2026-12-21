@@ -23,10 +23,13 @@ import java.util.HexFormat;
 import java.util.Locale;
 
 /**
- * Provides the invitation service service for the Auth module.
+ * Module 1 security and domain service for Invitation Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class InvitationService {
     private final SecureRandom random = new SecureRandom();
@@ -38,13 +41,13 @@ public class InvitationService {
     private final PasswordEncoder passwords;
 
 /**
- * Executes the invitation service operation for this service.
- * @param jdbc input supplied for the operation
- * @param organizations input supplied for the operation
- * @param clients input supplied for the operation
- * @param users input supplied for the operation
- * @param access input supplied for the operation
- * @param passwords input supplied for the operation
+ * Executes the invitation service operation for Module 1.
+ * @param jdbc the jdbc used to complete this operation
+ * @param organizations the organizations used to complete this operation
+ * @param clients the clients used to complete this operation
+ * @param users the users used to complete this operation
+ * @param access the access used to complete this operation
+ * @param passwords the passwords used to complete this operation
  */
     public InvitationService(JdbcTemplate jdbc, OrganizationRepository organizations, ClientRepository clients,
                              UserRepository users, CurrentUserAccess access, PasswordEncoder passwords) {
@@ -57,12 +60,12 @@ public class InvitationService {
     }
 
 /**
- * Executes the issue operation for this service.
- * @param identity input supplied for the operation
- * @param email input supplied for the operation
- * @param fullName input supplied for the operation
- * @param clientId input supplied for the operation
- * @return the operation result
+ * Executes the issue operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @param email the email used to complete this operation
+ * @param fullName the full name used to complete this operation
+ * @param clientId the client id used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId) {
@@ -70,14 +73,14 @@ public class InvitationService {
     }
 
 /**
- * Executes the issue operation for this service.
- * @param identity input supplied for the operation
- * @param email input supplied for the operation
- * @param fullName input supplied for the operation
- * @param clientId input supplied for the operation
- * @param requestedRole input supplied for the operation
- * @param branchId input supplied for the operation
- * @return the operation result
+ * Executes the issue operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @param email the email used to complete this operation
+ * @param fullName the full name used to complete this operation
+ * @param clientId the client id used to complete this operation
+ * @param requestedRole the requested role used to complete this operation
+ * @param branchId the branch id used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId, RoleType requestedRole, Long branchId) {
@@ -110,10 +113,10 @@ public class InvitationService {
     }
 
 /**
- * Executes the accept operation for this service.
- * @param token input supplied for the operation
- * @param password input supplied for the operation
- * @return the operation result
+ * Executes the accept operation for Module 1.
+ * @param token the token used to complete this operation
+ * @param password the password used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public RoleType accept(String token, String password) {

@@ -9,31 +9,34 @@ import java.time.LocalTime;
 import java.util.Optional;
 
 /**
- * Provides the risk scoring service service for the Auth module.
+ * Module 1 security and domain service for Risk Scoring Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class RiskScoringService {
 
     private final TrustedDeviceRepository trustedDeviceRepository;
 
 /**
- * Executes the risk scoring service operation for this service.
- * @param trustedDeviceRepository input supplied for the operation
+ * Executes the risk scoring service operation for Module 1.
+ * @param trustedDeviceRepository the trusted device repository used to complete this operation
  */
     public RiskScoringService(TrustedDeviceRepository trustedDeviceRepository) {
         this.trustedDeviceRepository = trustedDeviceRepository;
     }
 
 /**
- * Executes the assess operation for this service.
- * @param user input supplied for the operation
- * @param fingerprint input supplied for the operation
- * @param ipAddress input supplied for the operation
- * @param location input supplied for the operation
- * @param localTime input supplied for the operation
- * @return the operation result
+ * Executes the assess operation for Module 1.
+ * @param user the user used to complete this operation
+ * @param fingerprint the fingerprint used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ * @param location the location used to complete this operation
+ * @param localTime the local time used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     public RiskAssessment assess(
             User user,
@@ -45,6 +48,8 @@ public class RiskScoringService {
                 .findByUserIdAndDeviceFingerprint(user.getId(), fingerprint)
                 .filter(TrustedDevice::isTrusted);
         int score = 0;
+        // Scores are additive: unknown devices, changed location/IP, and unusual hours
+        // are combined into a 0-100 risk value, with 60 as the high-risk threshold.
         if (device.isEmpty()) {
             score += 50;
         } else {

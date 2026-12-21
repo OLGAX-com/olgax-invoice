@@ -1,7 +1,8 @@
 /**
- * User Profile Page component/module.
- * This module has no dedicated props contract.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * User profile component/module.
+ * Purpose: Displays and updates the authenticated user's profile and account settings.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth profile endpoints.
  */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Feedback, Input, SectionHeading } from '../../../components/ui'

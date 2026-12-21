@@ -6,10 +6,13 @@ import org.springframework.security.access.AccessDeniedException;
 import java.util.function.Supplier;
 
 /**
- * Provides the branch scope security for the Common module.
+ * Authorization utility for Branch Scope that enforces branch and tenant access boundaries in Module 1.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 public record BranchScope(Long organizationId, Long staffUserId, Long selectedBranchId, Long writeBranchId) {
     public static final String FILTER = "branchScope";
     public static final String CONDITION = """
@@ -28,6 +31,8 @@ public record BranchScope(Long organizationId, Long staffUserId, Long selectedBr
             """;
 
     public static BranchScope current() {
+        // The authenticated context carries the resolved organization/branch scope so
+        // downstream queries share the same tenant boundary established at request authentication.
         var authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.getDetails() instanceof BranchScope scope ? scope : null;
     }

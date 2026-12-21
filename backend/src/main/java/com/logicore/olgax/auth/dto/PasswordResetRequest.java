@@ -5,6 +5,14 @@ import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+/**
+ * API data contract for Password Reset Request used in Module 1 authentication and organization-management flows.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public record PasswordResetRequest(
         @Email @Size(max = 255) String email,
         RoleType role,

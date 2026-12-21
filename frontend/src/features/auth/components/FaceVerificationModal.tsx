@@ -1,7 +1,8 @@
 /**
- * Face Verification Modal component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Face verification modal component/module.
+ * Purpose: Coordinates webcam capture, fallback behavior, and face verification with the authentication backend.
+ * Props/state: Component props are declared alongside the component; authentication and branch state are integrated through hooks/context.
+ * Backend API: /auth face verification.
  */
 import { useEffect, useRef, useState } from 'react'
 import { Button, Callout, Dialog, Feedback } from '../../../components/ui'
@@ -26,6 +27,7 @@ export function FaceVerificationModal({
 }: FaceVerificationModalProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
+  // Capture state is kept separate from modal UI state so webcam/capture failures can use a safe fallback.
   const [cameraUnavailable, setCameraUnavailable] = useState(() => !navigator.mediaDevices?.getUserMedia)
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState('')

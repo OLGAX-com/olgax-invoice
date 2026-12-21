@@ -18,10 +18,13 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Provides the audit log entity for the Auth module.
+ * Persistent Module 1 data model for Audit Log, representing authentication or organization-management state.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Entity
 @Table(name = "audit_logs")
 @Getter

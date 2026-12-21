@@ -20,10 +20,13 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Provides the login attempt entity for the Auth module.
+ * Persistent Module 1 data model for Login Attempt, representing authentication or organization-management state.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Entity
 @Table(name = "login_attempts")
 @Getter

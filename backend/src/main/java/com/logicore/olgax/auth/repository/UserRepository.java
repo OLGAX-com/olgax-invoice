@@ -8,6 +8,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Collection;
 
+/**
+ * Spring Data repository for User Repository, providing persistence and lookup operations for Module 1 records.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCaseAndRole(String email, RoleType role);
 

@@ -17,10 +17,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Provides the branch service service for the Auth module.
+ * Module 1 security and domain service for Branch Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class BranchService {
     private final BranchRepository branches;
@@ -29,11 +32,11 @@ public class BranchService {
     private final JdbcTemplate jdbc;
 
 /**
- * Executes the branch service operation for this service.
- * @param branches input supplied for the operation
- * @param users input supplied for the operation
- * @param access input supplied for the operation
- * @param jdbc input supplied for the operation
+ * Executes the branch service operation for Module 1.
+ * @param branches the branches used to complete this operation
+ * @param users the users used to complete this operation
+ * @param access the access used to complete this operation
+ * @param jdbc the jdbc used to complete this operation
  */
     public BranchService(BranchRepository branches, UserRepository users, CurrentUserAccess access, JdbcTemplate jdbc) {
         this.branches = branches;
@@ -43,9 +46,9 @@ public class BranchService {
     }
 
 /**
- * Executes the list operation for this service.
- * @param identity input supplied for the operation
- * @return the operation result
+ * Executes the list operation for Module 1.
+ * @param identity the identity used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional(readOnly = true)
     public List<Branch> list(String identity) {
@@ -54,9 +57,9 @@ public class BranchService {
     }
 
 /**
- * Executes the create operation for this service.
- * @param name input supplied for the operation
- * @return the operation result
+ * Executes the create operation for Module 1.
+ * @param name the name used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public Branch create(String name) {
@@ -64,8 +67,8 @@ public class BranchService {
     }
 
 /**
- * Executes the close operation for this service.
- * @param id input supplied for the operation
+ * Executes the close operation for Module 1.
+ * @param id the id used to complete this operation
  */
     @Transactional
     public void close(Long id) {
@@ -79,9 +82,9 @@ public class BranchService {
     }
 
 /**
- * Executes the assign operation for this service.
- * @param userId input supplied for the operation
- * @param branchIds input supplied for the operation
+ * Executes the assign operation for Module 1.
+ * @param userId the user id used to complete this operation
+ * @param branchIds the branch ids used to complete this operation
  */
     @Transactional
     public void assign(Long userId, Set<Long> branchIds) {
@@ -106,9 +109,9 @@ public class BranchService {
     }
 
 /**
- * Executes the assignments operation for this service.
- * @param userId input supplied for the operation
- * @return the operation result
+ * Executes the assignments operation for Module 1.
+ * @param userId the user id used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional(readOnly = true)
     public List<Long> assignments(Long userId) {

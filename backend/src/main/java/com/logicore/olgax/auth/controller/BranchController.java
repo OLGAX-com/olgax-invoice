@@ -15,10 +15,13 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Provides the branch controller controller for the Auth module.
+ * HTTP entry point for Branch Controller; exposes protected Module 1 workflows and enforces the authentication or authorization boundary.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @RestController
 @RequestMapping("/api/org")
 public class BranchController {

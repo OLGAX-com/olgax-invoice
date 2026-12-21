@@ -18,10 +18,13 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Provides the audit log service service for the Auth module.
+ * Module 1 security and domain service for Audit Log Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class AuditLogService {
 

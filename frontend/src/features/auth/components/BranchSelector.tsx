@@ -1,7 +1,8 @@
 /**
- * Branch Selector component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Branch selector component/module.
+ * Purpose: Presents available branches and persists the selected branch scope for the current session.
+ * Props/state: Component props are declared alongside the component; authentication and branch state are integrated through hooks/context.
+ * Backend API: branch and current-context endpoints.
  */
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../../context/useAuth'

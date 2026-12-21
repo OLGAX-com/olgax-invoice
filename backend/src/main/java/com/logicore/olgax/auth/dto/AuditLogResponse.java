@@ -4,6 +4,14 @@ import com.logicore.olgax.auth.entity.AuditLog;
 
 import java.time.LocalDateTime;
 
+/**
+ * API data contract for Audit Log Response used in Module 1 authentication and organization-management flows.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public record AuditLogResponse(
         Long id,
         String action,

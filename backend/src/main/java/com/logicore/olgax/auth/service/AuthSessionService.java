@@ -15,10 +15,13 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Provides the auth session service service for the Auth module.
+ * Module 1 security and domain service for Auth Session Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class AuthSessionService {
     private final JdbcTemplate jdbc;

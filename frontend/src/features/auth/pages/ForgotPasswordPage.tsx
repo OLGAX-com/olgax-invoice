@@ -1,7 +1,8 @@
 /**
- * Forgot Password Page component/module.
- * This module has no dedicated props contract.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Password reset component/module.
+ * Purpose: Runs the three-step password reset flow: request a six-digit OTP, verify it, then set a new password.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/forgot-password, OTP verification, and password reset.
  */
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
@@ -15,7 +16,9 @@ export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const initialRole = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('role')
   const role: AccountRole = initialRole === 'CLIENT' || initialRole === 'MANAGER' ? initialRole : 'ADMIN'
+  // Reset transitions are: request OTP, verify OTP, then set and confirm a new password.
   const [step, setStep] = useState<ResetStep>(1)
+  // The six-digit OTP uses separate fields for paste, keyboard navigation, and accessible entry.
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''))
   const otpInputs = useRef<Array<HTMLInputElement | null>>([])
   const [newPassword, setNewPassword] = useState('')

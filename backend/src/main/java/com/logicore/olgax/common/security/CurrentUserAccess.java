@@ -15,10 +15,13 @@ import java.util.Optional;
 import java.util.List;
 
 /**
- * Provides the current user access security for the Common module.
+ * Authorization utility for Current User Access that enforces branch and tenant access boundaries in Module 1.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class CurrentUserAccess {
     private final UserRepository users;

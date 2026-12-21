@@ -1,7 +1,8 @@
 /**
- * Login Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Login component/module.
+ * Purpose: Collects credentials and optional account context, submits authentication requests, and transitions to the application or security challenge.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/login and related session endpoints.
  */
 import { useState, type FormEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'

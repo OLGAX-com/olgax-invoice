@@ -14,10 +14,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Provides the invitation controller controller for the Auth module.
+ * HTTP entry point for Invitation Controller; exposes protected Module 1 workflows and enforces the authentication or authorization boundary.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @RestController
 public class InvitationController {
     private final InvitationService invitations;

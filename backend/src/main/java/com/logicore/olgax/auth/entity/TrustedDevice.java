@@ -18,10 +18,13 @@ import lombok.Setter;
 import java.time.LocalDateTime;
 
 /**
- * Provides the trusted device entity for the Auth module.
+ * Persistent Module 1 data model for Trusted Device, representing authentication or organization-management state.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Entity
 @Table(name = "trusted_devices")
 @Getter

@@ -14,10 +14,13 @@ import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
 /**
- * Provides the email otp service service for the Auth module.
+ * Module 1 security and domain service for Email Otp Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class EmailOtpService {
 
@@ -29,7 +32,7 @@ public class EmailOtpService {
     private final SecureRandom secureRandom = new SecureRandom();
 
 /**
- * Executes the email otp service operation for this service.
+ * Executes the email otp service operation for Module 1.
  */
     public EmailOtpService(
             JavaMailSender mailSender,
@@ -41,8 +44,8 @@ public class EmailOtpService {
     }
 
 /**
- * Executes the issue otp operation for this service.
- * @param user input supplied for the operation
+ * Executes the issue otp operation for Module 1.
+ * @param user the user used to complete this operation
  */
     public void issueOtp(User user) {
         String otp = generateOtp();
@@ -52,19 +55,20 @@ public class EmailOtpService {
     }
 
 /**
- * Executes the generate otp operation for this service.
- * @return the operation result
+ * Executes the generate otp operation for Module 1.
+ * @return the result of the completed Module 1 operation
  */
     public String generateOtp() {
         return Integer.toString(secureRandom.nextInt(100_000, 1_000_000));
     }
 
 /**
- * Executes the send registration otp email operation for this service.
- * @param email input supplied for the operation
- * @param otp input supplied for the operation
+ * Executes the send registration otp email operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param otp the otp used to complete this operation
  */
     public void sendRegistrationOtpEmail(String email, String otp) {
+        // Registration codes are restricted to exactly six decimal digits before email delivery.
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException("A six-digit numeric verification code is required");
         }
@@ -78,12 +82,13 @@ public class EmailOtpService {
     }
 
 /**
- * Executes the send password reset otp email operation for this service.
- * @param email input supplied for the operation
- * @param otp input supplied for the operation
- * @param roleLabel input supplied for the operation
+ * Executes the send password reset otp email operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param otp the otp used to complete this operation
+ * @param roleLabel the role label used to complete this operation
  */
     public void sendPasswordResetOtpEmail(String email, String otp, String roleLabel) {
+        // Password-reset delivery uses the same six-digit validation format as registration.
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException("A six-digit numeric verification code is required");
         }

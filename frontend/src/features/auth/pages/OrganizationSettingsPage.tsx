@@ -1,7 +1,8 @@
 /**
- * Organization Settings Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Organization settings component/module.
+ * Purpose: Displays and updates organization configuration and organization-level administration.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /organizations.
  */
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, Feedback, Input, SectionHeading } from '../../../components/ui'

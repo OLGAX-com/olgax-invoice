@@ -49,10 +49,13 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Provides the auth service service for the Auth module.
+ * Module 1 security and domain service for Auth Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
  *
  * @author Olgax development team
  */
+
 @Service
 public class AuthService {
 
@@ -81,20 +84,20 @@ public class AuthService {
     private MembershipRepository membershipRepository;
 
 /**
- * Executes the auth service operation for this service.
- * @param organizationRepository input supplied for the operation
- * @param clientRepository input supplied for the operation
- * @param userRepository input supplied for the operation
- * @param trustedDeviceRepository input supplied for the operation
- * @param loginAttemptRepository input supplied for the operation
- * @param passwordEncoder input supplied for the operation
- * @param jwtService input supplied for the operation
- * @param riskScoringService input supplied for the operation
- * @param faceRecognitionService input supplied for the operation
- * @param auditLogService input supplied for the operation
- * @param emailOtpService input supplied for the operation
- * @param sessions input supplied for the operation
- * @param currentUserAccess input supplied for the operation
+ * Executes the auth service operation for Module 1.
+ * @param organizationRepository the organization repository used to complete this operation
+ * @param clientRepository the client repository used to complete this operation
+ * @param userRepository the user repository used to complete this operation
+ * @param trustedDeviceRepository the trusted device repository used to complete this operation
+ * @param loginAttemptRepository the login attempt repository used to complete this operation
+ * @param passwordEncoder the password encoder used to complete this operation
+ * @param jwtService the jwt service used to complete this operation
+ * @param riskScoringService the risk scoring service used to complete this operation
+ * @param faceRecognitionService the face recognition service used to complete this operation
+ * @param auditLogService the audit log service used to complete this operation
+ * @param emailOtpService the email otp service used to complete this operation
+ * @param sessions the sessions used to complete this operation
+ * @param currentUserAccess the current user access used to complete this operation
  */
     public AuthService(
             OrganizationRepository organizationRepository,
@@ -125,9 +128,9 @@ public class AuthService {
     }
 
 /**
- * Executes the register operation for this service.
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the register operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
@@ -165,9 +168,9 @@ public class AuthService {
     }
 
 /**
- * Executes the verify email otp operation for this service.
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the verify email otp operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public AuthResponse verifyEmailOtp(VerifyEmailOtpRequest request) {
@@ -193,9 +196,9 @@ public class AuthService {
     }
 
 /**
- * Executes the register client operation for this service.
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the register client operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public RegistrationResponse registerClient(RegisterClientRequest request) {
@@ -230,9 +233,9 @@ public class AuthService {
     }
 
 /**
- * Executes the resend otp operation for this service.
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the resend otp operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public RegistrationResponse resendOtp(ResendOtpRequest request) {
@@ -254,10 +257,10 @@ public class AuthService {
     }
 
 /**
- * Executes the login operation for this service.
- * @param request input supplied for the operation
- * @param ipAddress input supplied for the operation
- * @return the operation result
+ * Executes the login operation for Module 1.
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse login(LoginRequest request, String ipAddress) {
@@ -326,9 +329,9 @@ public class AuthService {
     }
 
 /**
- * Executes the verify face operation for this service.
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the verify face operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse verifyFace(FaceVerifyRequest request) {
@@ -374,8 +377,8 @@ public class AuthService {
     }
 
 /**
- * Executes the forgot password operation for this service.
- * @param request input supplied for the operation
+ * Executes the forgot password operation for Module 1.
+ * @param request the request used to complete this operation
  */
     @Transactional
     public void forgotPassword(PasswordResetRequest request) {
@@ -395,8 +398,8 @@ public class AuthService {
     }
 
 /**
- * Executes the verify password reset otp operation for this service.
- * @param request input supplied for the operation
+ * Executes the verify password reset otp operation for Module 1.
+ * @param request the request used to complete this operation
  */
     @Transactional(readOnly = true)
     public void verifyPasswordResetOtp(PasswordResetRequest request) {
@@ -409,8 +412,8 @@ public class AuthService {
     }
 
 /**
- * Executes the reset password operation for this service.
- * @param request input supplied for the operation
+ * Executes the reset password operation for Module 1.
+ * @param request the request used to complete this operation
  */
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
@@ -433,9 +436,9 @@ public class AuthService {
     }
 
 /**
- * Executes the change password operation for this service.
- * @param email input supplied for the operation
- * @param request input supplied for the operation
+ * Executes the change password operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
  */
     @Transactional
     public void changePassword(String email, ChangePasswordRequest request) {
@@ -448,10 +451,10 @@ public class AuthService {
     }
 
 /**
- * Executes the update profile operation for this service.
- * @param email input supplied for the operation
- * @param request input supplied for the operation
- * @return the operation result
+ * Executes the update profile operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public UserResponse updateProfile(String email, UserProfileUpdateRequest request) {
@@ -462,9 +465,9 @@ public class AuthService {
     }
 
 /**
- * Executes the current user operation for this service.
- * @param email input supplied for the operation
- * @return the operation result
+ * Executes the current user operation for Module 1.
+ * @param email the email used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional(readOnly = true)
     public UserResponse currentUser(String email) {
@@ -472,10 +475,10 @@ public class AuthService {
     }
 
 /**
- * Executes the enroll face operation for this service.
- * @param email input supplied for the operation
- * @param request input supplied for the operation
- * @param ipAddress input supplied for the operation
+ * Executes the enroll face operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
  */
     @Transactional
     public void enrollFace(String email, FaceVerifyRequest request, String ipAddress) {
@@ -492,9 +495,9 @@ public class AuthService {
     }
 
 /**
- * Executes the refresh session operation for this service.
- * @param refreshToken input supplied for the operation
- * @return the operation result
+ * Executes the refresh session operation for Module 1.
+ * @param refreshToken the refresh token used to complete this operation
+ * @return the result of the completed Module 1 operation
  */
     @Transactional
     public AuthResponse refreshSession(String refreshToken) {
@@ -510,8 +513,8 @@ public class AuthService {
     }
 
 /**
- * Executes the logout operation for this service.
- * @param refreshToken input supplied for the operation
+ * Executes the logout operation for Module 1.
+ * @param refreshToken the refresh token used to complete this operation
  */
     @Transactional
     public void logout(String refreshToken) {

@@ -1,7 +1,8 @@
 /**
- * Register Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
+ * Organization registration component/module.
+ * Purpose: Collects administrator registration data and submits organization/account creation requests.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/register.
  */
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type FormEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
