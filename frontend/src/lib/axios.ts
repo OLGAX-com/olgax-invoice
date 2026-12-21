@@ -1,3 +1,8 @@
+/**
+ * Axios API client component/module.
+ * This module configures the shared HTTP client and does not accept component props.
+ * API integration: centralizes backend base URL and request/response configuration.
+ */
 import axios from 'axios'
 import type { AuthResponse } from '../context/auth-context'
 

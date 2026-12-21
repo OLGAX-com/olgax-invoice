@@ -26,6 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * Provides the auth controller controller for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

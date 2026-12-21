@@ -35,6 +35,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the invoice entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @FilterDef(name = BranchScope.FILTER, autoEnabled = true, parameters = {

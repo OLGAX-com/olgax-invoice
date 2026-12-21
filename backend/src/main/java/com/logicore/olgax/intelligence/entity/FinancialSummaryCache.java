@@ -19,6 +19,11 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/**
+ * Provides the financial summary cache entity for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "financial_summary_cache")
 @Getter

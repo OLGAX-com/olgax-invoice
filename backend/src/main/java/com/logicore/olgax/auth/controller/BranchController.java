@@ -14,6 +14,11 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Provides the branch controller controller for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/org")
 public class BranchController {

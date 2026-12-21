@@ -26,6 +26,11 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Provides the quotation service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class QuotationService {
 
@@ -37,6 +42,16 @@ public class QuotationService {
     private final InvoicePdfService pdfs;
     private final AuditLogService auditLogService;
 
+/**
+ * Executes the quotation service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param quotationRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param billingCalculationService input supplied for the operation
+ * @param invoiceService input supplied for the operation
+ * @param pdfs input supplied for the operation
+ * @param auditLogService input supplied for the operation
+ */
     public QuotationService(
             UserRepository userRepository,
             QuotationRepository quotationRepository,
@@ -53,6 +68,12 @@ public class QuotationService {
         this.auditLogService = auditLogService;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @param status input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<QuotationResponse> list(String email, Quotation.QuotationStatus status) {
         User actor = getActor(email);
@@ -62,12 +83,25 @@ public class QuotationService {
                 .getContent().stream().map(this::response).toList();
     }
 
+/**
+ * Executes the get operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public QuotationResponse get(String email, Long id) {
         User actor = getActor(email);
         return response(getQuotation(actor.getOrganization().getId(), id));
     }
 
+/**
+ * Executes the create operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public QuotationResponse create(String email, QuotationRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -89,6 +123,14 @@ public class QuotationService {
         return response(saved);
     }
 
+/**
+ * Executes the update operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public QuotationResponse update(String identity, Long id, QuotationRequest request, String ipAddress) {
         User actor = getActor(identity);
@@ -110,12 +152,24 @@ public class QuotationService {
         return response(quotation);
     }
 
+/**
+ * Executes the pdf operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public byte[] pdf(String identity, Long id) {
         User actor = getActor(identity);
         return pdfs.generateQuotation(getQuotation(actor.getOrganization().getId(), id));
     }
 
+/**
+ * Executes the discard operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ */
     @Transactional
     public void discard(String identity, Long id, String ipAddress) {
         User actor = getActor(identity);
@@ -128,6 +182,15 @@ public class QuotationService {
                 ipAddress, null, null, "SUCCESS");
     }
 
+/**
+ * Executes the transition operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param next input supplied for the operation
+ * @param evidence input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public QuotationResponse transition(String identity, Long id, Quotation.QuotationStatus next, String evidence,
                                         String ipAddress) {
@@ -178,6 +241,14 @@ public class QuotationService {
         }
     }
 
+/**
+ * Executes the convert to invoice operation for this service.
+ * @param email input supplied for the operation
+ * @param quotationId input supplied for the operation
+ * @param overrideDuplicate input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse convertToInvoice(
             String email, Long quotationId, boolean overrideDuplicate, String ipAddress) {

@@ -20,6 +20,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Provides the organization service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class OrganizationService {
 
@@ -27,6 +32,12 @@ public class OrganizationService {
     private final AuditLogService auditLogService;
     private final CurrentUserAccess currentUserAccess;
 
+/**
+ * Executes the organization service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param auditLogService input supplied for the operation
+ * @param currentUserAccess input supplied for the operation
+ */
     public OrganizationService(
             UserRepository userRepository,
             AuditLogService auditLogService,
@@ -36,11 +47,23 @@ public class OrganizationService {
         this.currentUserAccess = currentUserAccess;
     }
 
+/**
+ * Executes the get organization operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public OrganizationResponse getOrganization(String email) {
         return OrganizationResponse.from(getUser(email).getOrganization());
     }
 
+/**
+ * Executes the update organization operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public OrganizationResponse updateOrganization(
             String email, OrganizationUpdateRequest request, String ipAddress) {
@@ -73,6 +96,11 @@ public class OrganizationService {
         return OrganizationResponse.from(organization);
     }
 
+/**
+ * Executes the get users operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<UserResponse> getUsers(String email) {
         User actor = requireAdmin(email);
@@ -80,6 +108,11 @@ public class OrganizationService {
                 .stream().map(UserResponse::from).toList();
     }
 
+/**
+ * Executes the get branches operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<BranchResponse> getBranches(String email) {
         User actor = currentUserAccess.requireOrganizationStaff(email);
@@ -89,6 +122,14 @@ public class OrganizationService {
                 .toList();
     }
 
+/**
+ * Executes the update role operation for this service.
+ * @param email input supplied for the operation
+ * @param userId input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public UserResponse updateRole(
             String email, Long userId, RoleUpdateRequest request, String ipAddress) {
@@ -110,6 +151,16 @@ public class OrganizationService {
         return UserResponse.from(target);
     }
 
+/**
+ * Executes the get audit logs operation for this service.
+ * @param email input supplied for the operation
+ * @param action input supplied for the operation
+ * @param from input supplied for the operation
+ * @param to input supplied for the operation
+ * @param page input supplied for the operation
+ * @param size input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public AuditSummaryResponse getAuditLogs(
             String email, String action, LocalDate from, LocalDate to, int page, int size) {

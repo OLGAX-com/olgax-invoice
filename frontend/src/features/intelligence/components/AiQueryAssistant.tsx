@@ -1,3 +1,8 @@
+/**
+ * Ai Query Assistant component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useState, type FormEvent } from 'react'
 import { Badge, Button, Callout, Feedback, Input, SectionHeading } from '../../../components/ui'
 import api from '../../../lib/axios'

@@ -8,15 +8,33 @@ import org.springframework.stereotype.Service;
 import java.time.LocalTime;
 import java.util.Optional;
 
+/**
+ * Provides the risk scoring service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class RiskScoringService {
 
     private final TrustedDeviceRepository trustedDeviceRepository;
 
+/**
+ * Executes the risk scoring service operation for this service.
+ * @param trustedDeviceRepository input supplied for the operation
+ */
     public RiskScoringService(TrustedDeviceRepository trustedDeviceRepository) {
         this.trustedDeviceRepository = trustedDeviceRepository;
     }
 
+/**
+ * Executes the assess operation for this service.
+ * @param user input supplied for the operation
+ * @param fingerprint input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @param location input supplied for the operation
+ * @param localTime input supplied for the operation
+ * @return the operation result
+ */
     public RiskAssessment assess(
             User user,
             String fingerprint,

@@ -17,6 +17,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the audit log entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "audit_logs")
 @Getter

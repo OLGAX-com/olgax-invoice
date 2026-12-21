@@ -5,6 +5,11 @@ import org.springframework.security.access.AccessDeniedException;
 
 import java.util.function.Supplier;
 
+/**
+ * Provides the branch scope security for the Common module.
+ *
+ * @author Olgax development team
+ */
 public record BranchScope(Long organizationId, Long staffUserId, Long selectedBranchId, Long writeBranchId) {
     public static final String FILTER = "branchScope";
     public static final String CONDITION = """

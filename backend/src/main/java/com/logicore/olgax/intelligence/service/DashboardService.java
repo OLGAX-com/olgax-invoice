@@ -23,6 +23,11 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Map;
 
+/**
+ * Provides the dashboard service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class DashboardService {
 
@@ -34,6 +39,14 @@ public class DashboardService {
     private final ExpenseRepository expenseRepository;
     private final ForecastingService forecastingService;
 
+/**
+ * Executes the dashboard service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param expenseRepository input supplied for the operation
+ * @param forecastingService input supplied for the operation
+ */
     public DashboardService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -47,6 +60,11 @@ public class DashboardService {
         this.forecastingService = forecastingService;
     }
 
+/**
+ * Executes the summary operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public DashboardSummaryResponse summary(String email) {
         User actor = getActor(email);

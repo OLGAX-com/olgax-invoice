@@ -20,6 +20,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the cash flow forecast entity for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "cash_flow_forecasts")
 @Getter

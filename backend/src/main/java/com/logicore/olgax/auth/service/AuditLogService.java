@@ -17,6 +17,11 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 
+/**
+ * Provides the audit log service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class AuditLogService {
 

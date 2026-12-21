@@ -18,6 +18,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
+/**
+ * Provides the report controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/reports")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")

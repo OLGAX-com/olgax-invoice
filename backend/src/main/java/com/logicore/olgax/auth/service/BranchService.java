@@ -16,6 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * Provides the branch service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class BranchService {
     private final BranchRepository branches;
@@ -23,6 +28,13 @@ public class BranchService {
     private final CurrentUserAccess access;
     private final JdbcTemplate jdbc;
 
+/**
+ * Executes the branch service operation for this service.
+ * @param branches input supplied for the operation
+ * @param users input supplied for the operation
+ * @param access input supplied for the operation
+ * @param jdbc input supplied for the operation
+ */
     public BranchService(BranchRepository branches, UserRepository users, CurrentUserAccess access, JdbcTemplate jdbc) {
         this.branches = branches;
         this.users = users;
@@ -30,17 +42,31 @@ public class BranchService {
         this.jdbc = jdbc;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param identity input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<Branch> list(String identity) {
         var actor = access.requireOrganizationStaff(identity);
         return access.permittedBranches(actor, actor.getOrganization().getId());
     }
 
+/**
+ * Executes the create operation for this service.
+ * @param name input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public Branch create(String name) {
         return branches.save(Branch.create(organizationId(), name.strip()));
     }
 
+/**
+ * Executes the close operation for this service.
+ * @param id input supplied for the operation
+ */
     @Transactional
     public void close(Long id) {
         long organizationId = organizationId();
@@ -52,6 +78,11 @@ public class BranchService {
         branch.close();
     }
 
+/**
+ * Executes the assign operation for this service.
+ * @param userId input supplied for the operation
+ * @param branchIds input supplied for the operation
+ */
     @Transactional
     public void assign(Long userId, Set<Long> branchIds) {
         long organizationId = organizationId();
@@ -74,6 +105,11 @@ public class BranchService {
         }
     }
 
+/**
+ * Executes the assignments operation for this service.
+ * @param userId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<Long> assignments(Long userId) {
         long organizationId = organizationId();

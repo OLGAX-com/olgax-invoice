@@ -21,6 +21,11 @@ import java.util.HashSet;
 import java.util.Set;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the membership entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "memberships")
 @Getter

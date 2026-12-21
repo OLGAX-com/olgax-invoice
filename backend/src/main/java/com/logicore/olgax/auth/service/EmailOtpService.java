@@ -13,6 +13,11 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the email otp service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class EmailOtpService {
 
@@ -23,6 +28,9 @@ public class EmailOtpService {
     private final String mailPassword;
     private final SecureRandom secureRandom = new SecureRandom();
 
+/**
+ * Executes the email otp service operation for this service.
+ */
     public EmailOtpService(
             JavaMailSender mailSender,
             @Value("${spring.mail.username:}") String mailUsername,
@@ -32,6 +40,10 @@ public class EmailOtpService {
         this.mailPassword = mailPassword;
     }
 
+/**
+ * Executes the issue otp operation for this service.
+ * @param user input supplied for the operation
+ */
     public void issueOtp(User user) {
         String otp = generateOtp();
         sendRegistrationOtpEmail(user.getEmail(), otp);
@@ -39,10 +51,19 @@ public class EmailOtpService {
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(OTP_EXPIRY_MINUTES));
     }
 
+/**
+ * Executes the generate otp operation for this service.
+ * @return the operation result
+ */
     public String generateOtp() {
         return Integer.toString(secureRandom.nextInt(100_000, 1_000_000));
     }
 
+/**
+ * Executes the send registration otp email operation for this service.
+ * @param email input supplied for the operation
+ * @param otp input supplied for the operation
+ */
     public void sendRegistrationOtpEmail(String email, String otp) {
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException("A six-digit numeric verification code is required");
@@ -56,6 +77,12 @@ public class EmailOtpService {
                         + otp + "</strong></p>");
     }
 
+/**
+ * Executes the send password reset otp email operation for this service.
+ * @param email input supplied for the operation
+ * @param otp input supplied for the operation
+ * @param roleLabel input supplied for the operation
+ */
     public void sendPasswordResetOtpEmail(String email, String otp, String roleLabel) {
         if (otp == null || !otp.matches("[0-9]{6}")) {
             throw new IllegalArgumentException("A six-digit numeric verification code is required");

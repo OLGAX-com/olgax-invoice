@@ -31,6 +31,11 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the quotation entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "quotations")

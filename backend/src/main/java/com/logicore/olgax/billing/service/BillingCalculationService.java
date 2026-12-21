@@ -21,6 +21,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the billing calculation service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class BillingCalculationService {
 

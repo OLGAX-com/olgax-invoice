@@ -1,3 +1,8 @@
+/**
+ * Line Items Editor component/module.
+ * Props are declared by the component types in this module.
+ * API integration: no direct HTTP calls are made in this module.
+ */
 import { useId } from 'react'
 import { Button, Input } from '../../../components/ui'
 import { emptyDraftLine, type CatalogItem, type DraftLine } from './lineItems'

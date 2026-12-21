@@ -25,6 +25,11 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.List;
 
+/**
+ * Provides the user entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "users", uniqueConstraints = {
         @UniqueConstraint(name = "uk_users_email_role", columnNames = {"email", "role"})

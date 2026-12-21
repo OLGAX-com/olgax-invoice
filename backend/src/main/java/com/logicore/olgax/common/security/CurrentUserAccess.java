@@ -14,6 +14,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.List;
 
+/**
+ * Provides the current user access security for the Common module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class CurrentUserAccess {
     private final UserRepository users;

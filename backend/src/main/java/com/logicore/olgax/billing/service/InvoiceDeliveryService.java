@@ -14,6 +14,11 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 
+/**
+ * Provides the invoice delivery service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class InvoiceDeliveryService {
     private final JdbcTemplate jdbc;

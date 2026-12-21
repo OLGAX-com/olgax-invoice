@@ -1,3 +1,8 @@
+/**
+ * App component/module.
+ * This module has no dedicated props contract.
+ * API integration: no direct HTTP calls are made in this module.
+ */
 import { useEffect, useState } from 'react'
 import { AppShell } from './components/layout/AppShell'
 import { AuthProvider } from './context/AuthContext'

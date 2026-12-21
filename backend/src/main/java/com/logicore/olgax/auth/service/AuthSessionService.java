@@ -14,6 +14,11 @@ import java.sql.Timestamp;
 import java.util.HexFormat;
 import java.util.UUID;
 
+/**
+ * Provides the auth session service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class AuthSessionService {
     private final JdbcTemplate jdbc;

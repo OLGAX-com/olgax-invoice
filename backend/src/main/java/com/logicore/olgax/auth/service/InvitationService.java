@@ -22,6 +22,11 @@ import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
 
+/**
+ * Provides the invitation service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class InvitationService {
     private final SecureRandom random = new SecureRandom();
@@ -32,6 +37,15 @@ public class InvitationService {
     private final CurrentUserAccess access;
     private final PasswordEncoder passwords;
 
+/**
+ * Executes the invitation service operation for this service.
+ * @param jdbc input supplied for the operation
+ * @param organizations input supplied for the operation
+ * @param clients input supplied for the operation
+ * @param users input supplied for the operation
+ * @param access input supplied for the operation
+ * @param passwords input supplied for the operation
+ */
     public InvitationService(JdbcTemplate jdbc, OrganizationRepository organizations, ClientRepository clients,
                              UserRepository users, CurrentUserAccess access, PasswordEncoder passwords) {
         this.jdbc = jdbc;
@@ -42,11 +56,29 @@ public class InvitationService {
         this.passwords = passwords;
     }
 
+/**
+ * Executes the issue operation for this service.
+ * @param identity input supplied for the operation
+ * @param email input supplied for the operation
+ * @param fullName input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId) {
         return issue(identity, email, fullName, clientId, clientId == null ? RoleType.MANAGER : RoleType.CLIENT, null);
     }
 
+/**
+ * Executes the issue operation for this service.
+ * @param identity input supplied for the operation
+ * @param email input supplied for the operation
+ * @param fullName input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @param requestedRole input supplied for the operation
+ * @param branchId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public String issue(String identity, String email, String fullName, Long clientId, RoleType requestedRole, Long branchId) {
         User actor = access.requireOrganizationStaff(identity);
@@ -77,6 +109,12 @@ public class InvitationService {
         return token;
     }
 
+/**
+ * Executes the accept operation for this service.
+ * @param token input supplied for the operation
+ * @param password input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public RoleType accept(String token, String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {

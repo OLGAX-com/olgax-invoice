@@ -8,6 +8,11 @@ import io.swagger.v3.oas.models.security.SecurityScheme;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
+/**
+ * Provides the swagger config config for the Olgax module.
+ *
+ * @author Olgax development team
+ */
 @Configuration
 public class SwaggerConfig {
 

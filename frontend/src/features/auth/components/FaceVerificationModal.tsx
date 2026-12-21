@@ -1,3 +1,8 @@
+/**
+ * Face Verification Modal component/module.
+ * Props are declared by the component types in this module.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useRef, useState } from 'react'
 import { Button, Callout, Dialog, Feedback } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'

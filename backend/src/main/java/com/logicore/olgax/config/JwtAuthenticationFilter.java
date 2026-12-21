@@ -20,6 +20,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 
+/**
+ * Provides the jwt authentication filter config for the Olgax module.
+ *
+ * @author Olgax development team
+ */
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 

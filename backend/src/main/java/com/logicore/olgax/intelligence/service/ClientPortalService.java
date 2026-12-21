@@ -28,6 +28,11 @@ import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.Objects;
 
+/**
+ * Provides the client portal service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ClientPortalService {
 
@@ -38,6 +43,15 @@ public class ClientPortalService {
     private final InvoicePdfService invoicePdfService;
     private final PaymentService paymentService;
 
+/**
+ * Executes the client portal service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param clientRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param invoicePdfService input supplied for the operation
+ * @param paymentService input supplied for the operation
+ */
     public ClientPortalService(
             UserRepository userRepository,
             ClientRepository clientRepository,
@@ -53,6 +67,11 @@ public class ClientPortalService {
         this.paymentService = paymentService;
     }
 
+/**
+ * Executes the dashboard operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public PortalDashboardResponse dashboard(String email) {
         Client client = resolveClient(email);
@@ -106,6 +125,12 @@ public class ClientPortalService {
                 paymentService.isDemoCheckoutEnabled(), List.copyOf(balances.values()));
     }
 
+/**
+ * Executes the invoice pdf operation for this service.
+ * @param email input supplied for the operation
+ * @param invoiceId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public byte[] invoicePdf(String email, Long invoiceId) {
         Client client = resolveClient(email);
@@ -113,6 +138,12 @@ public class ClientPortalService {
         return invoicePdfService.generate(invoice);
     }
 
+/**
+ * Executes the receipt operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public byte[] receipt(String identity, Long id) {
         Client client = resolveClient(identity);
@@ -125,6 +156,13 @@ public class ClientPortalService {
         return PaymentReceiptPdf.generate(payment);
     }
 
+/**
+ * Executes the checkout operation for this service.
+ * @param email input supplied for the operation
+ * @param invoiceId input supplied for the operation
+ * @param provider input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public GatewayCheckoutResponse checkout(
             String email, Long invoiceId, GatewayCheckoutRequest.Provider provider) {
@@ -139,6 +177,11 @@ public class ClientPortalService {
         return paymentService.checkout(email, new GatewayCheckoutRequest(invoiceId, provider));
     }
 
+/**
+ * Executes the resolve client operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public Client resolveClient(String email) {
         User actor = getActor(email);
@@ -151,6 +194,11 @@ public class ClientPortalService {
                 .orElseThrow(() -> new ResourceNotFoundException("Client portal profile", "userId", actor.getId()));
     }
 
+/**
+ * Executes the own invoices operation for this service.
+ * @param client input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<Invoice> ownInvoices(Client client) {
         return invoiceRepository.findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(
@@ -159,6 +207,11 @@ public class ClientPortalService {
                 .toList();
     }
 
+/**
+ * Executes the own payments operation for this service.
+ * @param client input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<Payment> ownPayments(Client client) {
         return paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(

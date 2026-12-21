@@ -14,6 +14,11 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.Base64;
 
+/**
+ * Provides the face recognition service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class FaceRecognitionService {
 

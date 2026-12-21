@@ -21,14 +21,29 @@ import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.Locale;
 
+/**
+ * Provides the invoice pdf service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class InvoicePdfService {
 
+/**
+ * Executes the generate operation for this service.
+ * @param invoice input supplied for the operation
+ * @return the operation result
+ */
     public byte[] generate(Invoice invoice) {
         return render(invoice, invoice.getStatus() == Invoice.InvoiceStatus.DRAFT ? "DRAFT INVOICE" : "INVOICE",
                 "Invoice", "Issue date: " + invoice.getIssueDate() + "     Due date: " + invoice.getDueDate());
     }
 
+/**
+ * Executes the generate quotation operation for this service.
+ * @param quote input supplied for the operation
+ * @return the operation result
+ */
     public byte[] generateQuotation(Quotation quote) {
         var preview = Invoice.create(quote.getOrganization(), quote.getClient(), quote.getQuotationNumber(),
                 quote.getIssueDate(), quote.getValidUntil());

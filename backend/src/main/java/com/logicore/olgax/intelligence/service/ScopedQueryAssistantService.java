@@ -24,6 +24,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 
+/**
+ * Provides the scoped query assistant service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ScopedQueryAssistantService {
 
@@ -40,6 +45,9 @@ public class ScopedQueryAssistantService {
     private final String openAiModel;
     private final String geminiModel;
 
+/**
+ * Executes the scoped query assistant service operation for this service.
+ */
     public ScopedQueryAssistantService(
             ClientPortalService portalService,
             RestClient.Builder restClientBuilder,
@@ -57,6 +65,12 @@ public class ScopedQueryAssistantService {
         this.geminiModel = geminiModel;
     }
 
+/**
+ * Executes the answer operation for this service.
+ * @param email input supplied for the operation
+ * @param question input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public AssistantQueryResponse answer(String email, String question) {
         String normalized = question == null ? "" : question.trim();

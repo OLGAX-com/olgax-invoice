@@ -22,6 +22,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Provides the client portal controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/portal")
 @PreAuthorize("hasRole('CLIENT')")

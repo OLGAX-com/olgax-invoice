@@ -1,3 +1,8 @@
+/**
+ * Forgot Password Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
 import api from '../../../lib/axios'

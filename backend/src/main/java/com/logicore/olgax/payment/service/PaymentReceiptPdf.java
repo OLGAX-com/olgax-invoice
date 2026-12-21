@@ -10,6 +10,11 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.io.ByteArrayOutputStream;
 
+/**
+ * Provides the payment receipt pdf service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 public final class PaymentReceiptPdf {
     private PaymentReceiptPdf() {}
 

@@ -18,6 +18,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
 
+/**
+ * Provides the jwt service service for the Olgax module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class JwtService {
 

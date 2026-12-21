@@ -22,6 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Provides the organization controller controller for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/org")
 public class OrganizationController {

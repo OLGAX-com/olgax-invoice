@@ -48,6 +48,11 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+/**
+ * Provides the auth service service for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class AuthService {
 
@@ -75,6 +80,22 @@ public class AuthService {
     @Autowired(required = false)
     private MembershipRepository membershipRepository;
 
+/**
+ * Executes the auth service operation for this service.
+ * @param organizationRepository input supplied for the operation
+ * @param clientRepository input supplied for the operation
+ * @param userRepository input supplied for the operation
+ * @param trustedDeviceRepository input supplied for the operation
+ * @param loginAttemptRepository input supplied for the operation
+ * @param passwordEncoder input supplied for the operation
+ * @param jwtService input supplied for the operation
+ * @param riskScoringService input supplied for the operation
+ * @param faceRecognitionService input supplied for the operation
+ * @param auditLogService input supplied for the operation
+ * @param emailOtpService input supplied for the operation
+ * @param sessions input supplied for the operation
+ * @param currentUserAccess input supplied for the operation
+ */
     public AuthService(
             OrganizationRepository organizationRepository,
             ClientRepository clientRepository,
@@ -103,6 +124,11 @@ public class AuthService {
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
+/**
+ * Executes the register operation for this service.
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
@@ -138,6 +164,11 @@ public class AuthService {
                 "A verification code has been sent to your email address.");
     }
 
+/**
+ * Executes the verify email otp operation for this service.
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public AuthResponse verifyEmailOtp(VerifyEmailOtpRequest request) {
         String email = request.email().trim().toLowerCase();
@@ -161,6 +192,11 @@ public class AuthService {
         return createAuthenticatedResponse(admin);
     }
 
+/**
+ * Executes the register client operation for this service.
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public RegistrationResponse registerClient(RegisterClientRequest request) {
         String email = request.email().trim().toLowerCase();
@@ -193,6 +229,11 @@ public class AuthService {
                 "OTP_REQUIRED", email, "A verification code has been sent to your email address.");
     }
 
+/**
+ * Executes the resend otp operation for this service.
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public RegistrationResponse resendOtp(ResendOtpRequest request) {
         String email = request.email().trim().toLowerCase();
@@ -212,6 +253,12 @@ public class AuthService {
                 "A new verification code has been sent to your email address.");
     }
 
+/**
+ * Executes the login operation for this service.
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String email = request.email().trim().toLowerCase();
@@ -278,6 +325,11 @@ public class AuthService {
         return createAuthenticatedResponse(user);
     }
 
+/**
+ * Executes the verify face operation for this service.
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse verifyFace(FaceVerifyRequest request) {
         if (request.challengeToken() == null || request.challengeToken().isBlank()) {
@@ -321,6 +373,10 @@ public class AuthService {
         return createAuthenticatedResponse(user);
     }
 
+/**
+ * Executes the forgot password operation for this service.
+ * @param request input supplied for the operation
+ */
     @Transactional
     public void forgotPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
@@ -338,6 +394,10 @@ public class AuthService {
         LOGGER.info("[FORGOT PASSWORD OTP SENT] Role: {} | Email: {}", targetRole, user.getEmail());
     }
 
+/**
+ * Executes the verify password reset otp operation for this service.
+ * @param request input supplied for the operation
+ */
     @Transactional(readOnly = true)
     public void verifyPasswordResetOtp(PasswordResetRequest request) {
         require(request.email(), "Email is required");
@@ -348,6 +408,10 @@ public class AuthService {
         }
     }
 
+/**
+ * Executes the reset password operation for this service.
+ * @param request input supplied for the operation
+ */
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
@@ -368,6 +432,11 @@ public class AuthService {
         sessions.revokeAll(user);
     }
 
+/**
+ * Executes the change password operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ */
     @Transactional
     public void changePassword(String email, ChangePasswordRequest request) {
         User user = getUser(email);
@@ -378,6 +447,12 @@ public class AuthService {
         sessions.revokeAll(user);
     }
 
+/**
+ * Executes the update profile operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public UserResponse updateProfile(String email, UserProfileUpdateRequest request) {
         User user = getUser(email);
@@ -386,11 +461,22 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
+/**
+ * Executes the current user operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public UserResponse currentUser(String email) {
         return UserResponse.from(getUser(email));
     }
 
+/**
+ * Executes the enroll face operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ */
     @Transactional
     public void enrollFace(String email, FaceVerifyRequest request, String ipAddress) {
         User user = getUser(email);
@@ -405,6 +491,11 @@ public class AuthService {
         return authenticatedResponse(user, sessions.open(user, portalClientId(user)));
     }
 
+/**
+ * Executes the refresh session operation for this service.
+ * @param refreshToken input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public AuthResponse refreshSession(String refreshToken) {
         String sessionId = requireRefreshSession(refreshToken);
@@ -418,6 +509,10 @@ public class AuthService {
         return authenticatedResponse(user, tokens);
     }
 
+/**
+ * Executes the logout operation for this service.
+ * @param refreshToken input supplied for the operation
+ */
     @Transactional
     public void logout(String refreshToken) {
         String sessionId = requireRefreshSession(refreshToken);

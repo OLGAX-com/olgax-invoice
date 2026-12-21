@@ -15,6 +15,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the organization entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "organizations")
 @Getter

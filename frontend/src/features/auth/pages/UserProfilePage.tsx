@@ -1,3 +1,8 @@
+/**
+ * User Profile Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Feedback, Input, SectionHeading } from '../../../components/ui'
 import type { AuthUser } from '../../../context/auth-context'

@@ -32,6 +32,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+/**
+ * Provides the invoice service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class InvoiceService {
 
@@ -44,6 +49,9 @@ public class InvoiceService {
     private final AuditLogService auditLogService;
     private final int paymentTermsDays;
 
+/**
+ * Executes the invoice service operation for this service.
+ */
     public InvoiceService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -66,6 +74,13 @@ public class InvoiceService {
         this.paymentTermsDays = paymentTermsDays;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @param status input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<InvoiceResponse> list(String email, Invoice.InvoiceStatus status, Long clientId) {
         Long organizationId = getActor(email).getOrganization().getId();
@@ -75,6 +90,15 @@ public class InvoiceService {
                 .getContent().stream().map(invoice -> response(invoice, false, null)).toList();
     }
 
+/**
+ * Executes the page operation for this service.
+ * @param identity input supplied for the operation
+ * @param status input supplied for the operation
+ * @param search input supplied for the operation
+ * @param page input supplied for the operation
+ * @param size input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public Page<InvoiceResponse> page(String identity, Invoice.InvoiceStatus status, String search, int page, int size) {
         var actor = getActor(identity);
@@ -84,12 +108,25 @@ public class InvoiceService {
                 .map(invoice -> response(invoice, false, null));
     }
 
+/**
+ * Executes the get operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public InvoiceResponse get(String email, Long id) {
         User actor = getActor(email);
         return response(getInvoice(actor.getOrganization().getId(), id), false, null);
     }
 
+/**
+ * Executes the create operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse create(String email, InvoiceRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -122,6 +159,14 @@ public class InvoiceService {
         return response(saved, false, duplicate.found() ? duplicate.invoice().getInvoiceNumber() : null);
     }
 
+/**
+ * Executes the update operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse update(String email, Long id, InvoiceRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -156,6 +201,14 @@ public class InvoiceService {
         return response(invoice, false, duplicate.found() ? duplicate.invoice().getInvoiceNumber() : null);
     }
 
+/**
+ * Executes the create from quotation operation for this service.
+ * @param email input supplied for the operation
+ * @param quotation input supplied for the operation
+ * @param overrideDuplicate input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse createFromQuotation(
             String email, Quotation quotation, boolean overrideDuplicate, String ipAddress) {
@@ -203,6 +256,13 @@ public class InvoiceService {
         return response(saved, false, duplicate.found() ? duplicate.invoice().getInvoiceNumber() : null);
     }
 
+/**
+ * Executes the issue operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse issue(String email, Long id, String ipAddress) {
         User actor = getActor(email);
@@ -224,6 +284,13 @@ public class InvoiceService {
         return response(invoice, false, null);
     }
 
+/**
+ * Executes the publish operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse publish(String identity, Long id, String ipAddress) {
         User actor = getActor(identity);
@@ -239,6 +306,13 @@ public class InvoiceService {
         return response(invoice, false, null);
     }
 
+/**
+ * Executes the send operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse send(String identity, Long id, String ipAddress) {
         User actor = getActor(identity);
@@ -254,6 +328,13 @@ public class InvoiceService {
         return response(invoice, false, null);
     }
 
+/**
+ * Executes the record delivery operation for this service.
+ * @param identity input supplied for the operation
+ * @param id input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse recordDelivery(String identity, Long id, String ipAddress) {
         User actor = getActor(identity);
@@ -271,6 +352,14 @@ public class InvoiceService {
         }
     }
 
+/**
+ * Executes the cancel operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @param reason input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public InvoiceResponse cancel(String email, Long id, String reason, String ipAddress) {
         User actor = getActor(email);
@@ -296,12 +385,21 @@ public class InvoiceService {
         return response(invoice, false, null);
     }
 
+/**
+ * Executes the pdf operation for this service.
+ * @param email input supplied for the operation
+ * @param id input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public byte[] pdf(String email, Long id) {
         User actor = getActor(email);
         return invoicePdfService.generate(getInvoice(actor.getOrganization().getId(), id));
     }
 
+/**
+ * Executes the mark overdue invoices operation for this service.
+ */
     @Scheduled(cron = "${app.invoice.overdue-scan-cron:0 10 0 * * *}")
     @Transactional
     public void markOverdueInvoices() {

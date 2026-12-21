@@ -19,6 +19,11 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Provides the quotation item entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "quotation_items")

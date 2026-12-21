@@ -1,3 +1,8 @@
+/**
+ * Auth Context component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
 import api from '../lib/axios'
 import { AuthContext, type AuthContextValue, type AuthUser, type AuthResponse } from './auth-context'

@@ -33,6 +33,11 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 
+/**
+ * Provides the forecasting service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ForecastingService {
 
@@ -48,6 +53,16 @@ public class ForecastingService {
     private final CashFlowForecastRepository forecastRepository;
     private final FinancialSummaryCacheRepository cacheRepository;
 
+/**
+ * Executes the forecasting service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param organizationRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param expenseRepository input supplied for the operation
+ * @param forecastRepository input supplied for the operation
+ * @param cacheRepository input supplied for the operation
+ */
     public ForecastingService(
             UserRepository userRepository,
             OrganizationRepository organizationRepository,
@@ -65,18 +80,33 @@ public class ForecastingService {
         this.cacheRepository = cacheRepository;
     }
 
+/**
+ * Executes the refresh operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse refresh(String email) {
         User actor = getActor(email);
         return refreshOrganization(actor.getOrganization(), !isBranchScoped());
     }
 
+/**
+ * Executes the get forecast operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse getForecast(String email) {
         User actor = getActor(email);
         return getForecastForOrganization(actor.getOrganization());
     }
 
+/**
+ * Executes the get forecast for organization operation for this service.
+ * @param organization input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse getForecastForOrganization(Organization organization) {
         if (isBranchScoped()) {
@@ -105,6 +135,9 @@ public class ForecastingService {
         return new CashFlowForecastResponse(latestRun, projections, anomalies, money(net));
     }
 
+/**
+ * Executes the nightly sync operation for this service.
+ */
     @Scheduled(cron = "0 0 2 * * *")
     @Transactional
     public void nightlySync() {
@@ -113,6 +146,11 @@ public class ForecastingService {
         }
     }
 
+/**
+ * Executes the insights operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public List<String> insights(String email) {
         User actor = getActor(email);

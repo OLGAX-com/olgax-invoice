@@ -1,3 +1,8 @@
+/**
+ * Portal Gateway Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: no direct HTTP calls are made in this module.
+ */
 const adminFeatures = [
   'Invoices & quotations',
   'OCR expense tracking',

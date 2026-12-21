@@ -20,6 +20,11 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 import java.util.Arrays;
 
+/**
+ * Provides the security config config for the Olgax module.
+ *
+ * @author Olgax development team
+ */
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity

@@ -16,6 +16,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the branch entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "branches")
 @Getter

@@ -19,6 +19,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the login attempt entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "login_attempts")
 @Getter

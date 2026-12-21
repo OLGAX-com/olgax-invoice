@@ -20,6 +20,11 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/**
+ * Provides the discount entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "discounts")
 @Getter

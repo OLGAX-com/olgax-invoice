@@ -8,6 +8,11 @@ import org.hibernate.annotations.Formula;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the invitation token entity for the Auth module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "access_invitations")
 @Getter

@@ -1,3 +1,8 @@
+/**
+ * Duplicate Warning Modal component/module.
+ * Props are declared by the component types in this module.
+ * API integration: no direct HTTP calls are made in this module.
+ */
 import { Button, Callout, Dialog, Feedback } from '../../../components/ui'
 
 interface DuplicateWarningModalProps {

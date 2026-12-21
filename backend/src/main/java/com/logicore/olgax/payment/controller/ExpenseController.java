@@ -28,6 +28,11 @@ import org.springframework.web.multipart.MultipartFile;
 import java.time.LocalDate;
 import java.util.List;
 
+/**
+ * Provides the expense controller controller for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/expenses")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")

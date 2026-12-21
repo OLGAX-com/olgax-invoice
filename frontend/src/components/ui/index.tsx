@@ -1,3 +1,8 @@
+/**
+ * index component/module.
+ * Props are declared by the component types in this module.
+ * API integration: no direct HTTP calls are made in this module.
+ */
  import React, { useId } from 'react';
 
 // 1. BUTTON
