@@ -16,6 +16,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Provides the notification controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/notifications")
 public class NotificationController {
@@ -27,13 +32,13 @@ public class NotificationController {
     }
 
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF', 'CLIENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'CLIENT')")
     public NotificationCenterResponse list(Authentication authentication) {
         return notificationService.list(authentication.getName());
     }
 
     @PutMapping("/{id}/read")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF', 'CLIENT')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'CLIENT')")
     public NotificationAlertDto markRead(Authentication authentication, @PathVariable Long id) {
         return notificationService.markRead(authentication.getName(), id);
     }

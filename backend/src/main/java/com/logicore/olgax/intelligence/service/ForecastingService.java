@@ -1,5 +1,6 @@
 package com.logicore.olgax.intelligence.service;
 
+import com.logicore.olgax.common.security.BranchScope;
 import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.OrganizationRepository;
@@ -30,7 +31,13 @@ import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 
+/**
+ * Provides the forecasting service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ForecastingService {
 
@@ -46,6 +53,16 @@ public class ForecastingService {
     private final CashFlowForecastRepository forecastRepository;
     private final FinancialSummaryCacheRepository cacheRepository;
 
+/**
+ * Executes the forecasting service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param organizationRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param expenseRepository input supplied for the operation
+ * @param forecastRepository input supplied for the operation
+ * @param cacheRepository input supplied for the operation
+ */
     public ForecastingService(
             UserRepository userRepository,
             OrganizationRepository organizationRepository,
@@ -63,24 +80,42 @@ public class ForecastingService {
         this.cacheRepository = cacheRepository;
     }
 
+/**
+ * Executes the refresh operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse refresh(String email) {
         User actor = getActor(email);
-        return refreshOrganization(actor.getOrganization());
+        return refreshOrganization(actor.getOrganization(), !isBranchScoped());
     }
 
+/**
+ * Executes the get forecast operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse getForecast(String email) {
         User actor = getActor(email);
         return getForecastForOrganization(actor.getOrganization());
     }
 
+/**
+ * Executes the get forecast for organization operation for this service.
+ * @param organization input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public CashFlowForecastResponse getForecastForOrganization(Organization organization) {
+        if (isBranchScoped()) {
+            return refreshOrganization(organization, false);
+        }
         Long organizationId = organization.getId();
         LocalDateTime latestRun = forecastRepository.findLatestRunDate(organizationId).orElse(null);
         if (latestRun == null || !latestRun.toLocalDate().equals(LocalDate.now())) {
-            return refreshOrganization(organization);
+            return refreshOrganization(organization, true);
         }
         List<CashFlowForecast> forecasts =
                 forecastRepository.findAllByOrganizationIdAndForecastRunDateOrderByTargetDateAsc(
@@ -93,29 +128,37 @@ public class ForecastingService {
                         forecast.getConfidenceLower(),
                         forecast.getConfidenceUpper()))
                 .toList();
-        List<String> anomalies = detectAnomalies(organizationId);
+        List<String> anomalies = detectAnomalies(organization);
         BigDecimal net = projections.stream()
                 .map(item -> item.projectedInflow().subtract(item.projectedOutflow()))
                 .reduce(ZERO, BigDecimal::add);
         return new CashFlowForecastResponse(latestRun, projections, anomalies, money(net));
     }
 
+/**
+ * Executes the nightly sync operation for this service.
+ */
     @Scheduled(cron = "0 0 2 * * *")
     @Transactional
     public void nightlySync() {
         for (Organization organization : organizationRepository.findAll()) {
-            refreshOrganization(organization);
+            refreshOrganization(organization, true);
         }
     }
 
+/**
+ * Executes the insights operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public List<String> insights(String email) {
         User actor = getActor(email);
-        Long organizationId = actor.getOrganization().getId();
-        List<String> insights = new ArrayList<>(detectAnomalies(organizationId));
+        Organization organization = actor.getOrganization();
+        List<String> insights = new ArrayList<>(detectAnomalies(organization));
         CashFlowForecastResponse forecast = getForecast(email);
         BigDecimal recentNet = netActuals(
-                organizationId, LocalDate.now().minusDays(90), LocalDate.now().minusDays(1));
+                organization, LocalDate.now().minusDays(90), LocalDate.now().minusDays(1));
         if (forecast.projectedNetCashFlow().compareTo(ZERO) > 0) {
             insights.add("Projected net cash flow over the next 90 days is "
                     + forecast.projectedNetCashFlow().setScale(2, RoundingMode.HALF_UP).toPlainString()
@@ -126,7 +169,7 @@ public class ForecastingService {
         } else {
             insights.add("The current 90-day projection indicates cash outflow may exceed expected inflows.");
         }
-        BigDecimal receivables = invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId)
+        BigDecimal receivables = invoicesInCurrency(organization)
                 .stream()
                 .filter(ForecastingService::isOpen)
                 .map(ForecastingService::amountDue)
@@ -138,7 +181,12 @@ public class ForecastingService {
         return insights.stream().distinct().limit(5).toList();
     }
 
-    private CashFlowForecastResponse refreshOrganization(Organization organization) {
+    private boolean isBranchScoped() {
+        BranchScope scope = BranchScope.current();
+        return scope != null && (scope.selectedBranchId() != null || scope.staffUserId() != 0L);
+    }
+
+    private CashFlowForecastResponse refreshOrganization(Organization organization, boolean persist) {
         Long organizationId = organization.getId();
         LocalDate today = LocalDate.now();
         LocalDate weekEnd = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
@@ -146,7 +194,7 @@ public class ForecastingService {
         double[] weeklyRevenue = new double[HISTORICAL_WEEKS];
         double[] weeklyExpense = new double[HISTORICAL_WEEKS];
 
-        for (Payment payment : paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)) {
+        for (Payment payment : paymentsInCurrency(organization)) {
             if (!isSettledOriginalPayment(payment)) {
                 continue;
             }
@@ -160,8 +208,8 @@ public class ForecastingService {
             }
         }
 
-        for (Expense expense : expenseRepository.findAllByOrganizationIdOrderByExpenseDateDesc(organizationId)) {
-            LocalDate expenseDate = expense.getExpenseDate();
+        for (Expense expense : paidExpensesInCurrency(organization)) {
+            LocalDate expenseDate = expense.getPaidOn();
             if (expenseDate.isBefore(historyStart) || !expenseDate.isBefore(weekEnd)) {
                 continue;
             }
@@ -172,7 +220,7 @@ public class ForecastingService {
         }
 
         double[] refundOutflows = new double[HISTORICAL_WEEKS];
-        for (Payment payment : paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)) {
+        for (Payment payment : paymentsInCurrency(organization)) {
             if (payment.getOriginalPayment() == null
                     || payment.getStatus() != Payment.PaymentStatus.REFUNDED) {
                 continue;
@@ -198,7 +246,7 @@ public class ForecastingService {
         LocalDateTime runDate = LocalDateTime.now();
         List<CashFlowForecast> rows = new ArrayList<>();
         BigDecimal projectedNet = ZERO;
-        List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId);
+        List<Invoice> invoices = invoicesInCurrency(organization);
 
         for (int index = 0; index * 7 < FORECAST_DAYS; index++) {
             LocalDate periodStart = today.plusDays((long) index * 7);
@@ -229,18 +277,20 @@ public class ForecastingService {
             projectedNet = projectedNet.add(projectedPeriodNet);
         }
 
-        forecastRepository.deleteAllByOrganizationId(organizationId);
-        forecastRepository.saveAll(rows);
-        BigDecimal revenueToday = actualPayments(organizationId, today, today);
-        BigDecimal expenseToday = actualExpenses(organizationId, today, today);
-        FinancialSummaryCache cache = cacheRepository
-                .findFirstByOrganizationIdAndCalculatedDateOrderByIdDesc(organizationId, today)
-                .orElseGet(() -> FinancialSummaryCache.create(
-                        organization, today, ZERO, ZERO, ""));
-        cache.setDailyRevenue(revenueToday);
-        cache.setDailyExpense(expenseToday);
-        cache.setAiInsightSummary(buildInsightSummary(anomalies, projectedNet));
-        cacheRepository.save(cache);
+        if (persist) {
+            forecastRepository.deleteAllByOrganizationId(organizationId);
+            forecastRepository.saveAll(rows);
+            BigDecimal revenueToday = actualPayments(organization, today, today);
+            BigDecimal expenseToday = actualExpenses(organization, today, today);
+            FinancialSummaryCache cache = cacheRepository
+                    .findFirstByOrganizationIdAndCalculatedDateOrderByIdDesc(organizationId, today)
+                    .orElseGet(() -> FinancialSummaryCache.create(
+                            organization, today, ZERO, ZERO, ""));
+            cache.setDailyRevenue(revenueToday);
+            cache.setDailyExpense(expenseToday);
+            cache.setAiInsightSummary(buildInsightSummary(anomalies, projectedNet));
+            cacheRepository.save(cache);
+        }
 
         List<CashFlowProjectionDto> projections = rows.stream()
                 .map(row -> new CashFlowProjectionDto(
@@ -253,12 +303,12 @@ public class ForecastingService {
         return new CashFlowForecastResponse(runDate, projections, anomalies, money(projectedNet));
     }
 
-    private List<String> detectAnomalies(Long organizationId) {
+    private List<String> detectAnomalies(Organization organization) {
         LocalDate weekEnd = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
         LocalDate historyStart = weekEnd.minusWeeks(HISTORICAL_WEEKS);
         double[] revenue = new double[HISTORICAL_WEEKS];
         double[] expense = new double[HISTORICAL_WEEKS];
-        for (Payment payment : paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)) {
+        for (Payment payment : paymentsInCurrency(organization)) {
             if (isSettledOriginalPayment(payment)) {
                 addToWeek(revenue, historyStart, weekEnd, payment.getPaymentDate().toLocalDate(),
                         payment.getAmount().doubleValue());
@@ -268,8 +318,8 @@ public class ForecastingService {
                         payment.getAmount().doubleValue());
             }
         }
-        for (Expense item : expenseRepository.findAllByOrganizationIdOrderByExpenseDateDesc(organizationId)) {
-            addToWeek(expense, historyStart, weekEnd, item.getExpenseDate(), item.getAmount().doubleValue());
+        for (Expense item : paidExpensesInCurrency(organization)) {
+            addToWeek(expense, historyStart, weekEnd, item.getPaidOn(), item.getAmount().doubleValue());
         }
         return detectAnomalies(revenue, expense, weekEnd.minusWeeks(1));
     }
@@ -342,8 +392,27 @@ public class ForecastingService {
         }
     }
 
-    private BigDecimal actualPayments(Long organizationId, LocalDate from, LocalDate to) {
-        return paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId).stream()
+    private List<Payment> paymentsInCurrency(Organization organization) {
+        return paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organization.getId()).stream()
+                .filter(payment -> payment.getInvoice() != null && Objects.equals(organization.getCurrency(),
+                        payment.getInvoice().documentDetails().getIssuedCurrency()))
+                .toList();
+    }
+
+    private List<Expense> paidExpensesInCurrency(Organization organization) {
+        return expenseRepository.findAllByOrganizationIdOrderByExpenseDateDesc(organization.getId()).stream()
+                .filter(expense -> expense.getPaidOn() != null && Objects.equals(organization.getCurrency(), expense.getCurrency()))
+                .toList();
+    }
+
+    private List<Invoice> invoicesInCurrency(Organization organization) {
+        return invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organization.getId()).stream()
+                .filter(invoice -> Objects.equals(organization.getCurrency(), invoice.documentDetails().getIssuedCurrency()))
+                .toList();
+    }
+
+    private BigDecimal actualPayments(Organization organization, LocalDate from, LocalDate to) {
+        return paymentsInCurrency(organization).stream()
                 .filter(this::isSettledOriginalPayment)
                 .filter(payment -> {
                     LocalDate date = payment.getPaymentDate().toLocalDate();
@@ -353,16 +422,17 @@ public class ForecastingService {
                 .reduce(ZERO, BigDecimal::add);
     }
 
-    private BigDecimal actualExpenses(Long organizationId, LocalDate from, LocalDate to) {
-        return expenseRepository.findAllByOrganizationIdAndExpenseDateBetweenOrderByExpenseDateDesc(
-                        organizationId, from, to)
-                .stream().map(Expense::getAmount).reduce(ZERO, BigDecimal::add);
+    private BigDecimal actualExpenses(Organization organization, LocalDate from, LocalDate to) {
+        return expenseRepository.findAllByOrganizationIdAndPaidOnBetweenOrderByPaidOnDesc(
+                        organization.getId(), from, to).stream()
+                .filter(expense -> Objects.equals(organization.getCurrency(), expense.getCurrency()))
+                .map(Expense::getAmount).reduce(ZERO, BigDecimal::add);
     }
 
-    private BigDecimal netActuals(Long organizationId, LocalDate from, LocalDate to) {
-        BigDecimal inflow = actualPayments(organizationId, from, to);
-        BigDecimal expenses = actualExpenses(organizationId, from, to);
-        BigDecimal refunds = paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId)
+    private BigDecimal netActuals(Organization organization, LocalDate from, LocalDate to) {
+        BigDecimal inflow = actualPayments(organization, from, to);
+        BigDecimal expenses = actualExpenses(organization, from, to);
+        BigDecimal refunds = paymentsInCurrency(organization)
                 .stream()
                 .filter(payment -> payment.getOriginalPayment() != null
                         && payment.getStatus() == Payment.PaymentStatus.REFUNDED)

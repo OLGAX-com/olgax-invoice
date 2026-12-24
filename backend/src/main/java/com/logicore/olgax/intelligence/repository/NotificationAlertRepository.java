@@ -5,7 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -37,8 +37,6 @@ public interface NotificationAlertRepository extends JpaRepository<NotificationA
             @Param("organizationId") Long organizationId,
             @Param("userId") Long userId);
 
-    long countByOrganizationIdAndClientIdAndIsReadFalse(Long organizationId, Long clientId);
-
     @Query("""
             select alert from NotificationAlert alert
             where alert.id = :alertId
@@ -54,9 +52,8 @@ public interface NotificationAlertRepository extends JpaRepository<NotificationA
     Optional<NotificationAlert> findByIdAndOrganizationIdAndClientId(
             Long id, Long organizationId, Long clientId);
 
-    boolean existsByOrganizationIdAndClientIdAndTypeAndCreatedAtAfter(
-            Long organizationId,
-            Long clientId,
-            NotificationAlert.AlertType type,
-            LocalDateTime createdAt);
+    boolean existsByInvoiceIdAndReminderDateAndType(
+            Long invoiceId,
+            LocalDate reminderDate,
+            NotificationAlert.AlertType type);
 }

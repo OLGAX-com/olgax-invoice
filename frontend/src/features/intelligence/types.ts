@@ -78,6 +78,7 @@ export interface PortalInvoice {
   grandTotal: number
   amountPaid: number
   amountDue: number
+  currency: string | null
 }
 
 export interface PortalPayment {
@@ -88,6 +89,7 @@ export interface PortalPayment {
   paymentDate: string
   paymentMethod: string
   status: string
+  currency: string | null
 }
 
 export interface PortalDashboard {
@@ -97,6 +99,8 @@ export interface PortalDashboard {
   outstandingBalance: number
   invoices: PortalInvoice[]
   payments: PortalPayment[]
+  demoCheckoutEnabled: boolean
+  balances: Array<{ currency: string | null; invoiced: number; paid: number; outstanding: number }>
 }
 
 export interface AssistantInvoiceReference {

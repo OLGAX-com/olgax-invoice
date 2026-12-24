@@ -1,3 +1,8 @@
+/**
+ * Clients Page component/module.
+ * Props are declared by the component types in this module.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
@@ -24,8 +29,6 @@ interface ClientForm {
   phone: string
   address: string
   taxNo: string
-  createPortalAccount: boolean
-  portalPassword: string
 }
 
 const emptyForm: ClientForm = {
@@ -34,8 +37,6 @@ const emptyForm: ClientForm = {
   phone: '',
   address: '',
   taxNo: '',
-  createPortalAccount: false,
-  portalPassword: '',
 }
 
 export function ClientsPage() {
@@ -85,15 +86,10 @@ export function ClientsPage() {
       phone: client.phone ?? '',
       address: client.address ?? '',
       taxNo: client.taxNo ?? '',
-      createPortalAccount: client.portalAccountEnabled,
-      portalPassword: '',
     })
     setError('')
     setDialogOpen(true)
   }
-
-  const editingClientHasPortal = editingId !== null
-    && clients.find((client) => client.id === editingId)?.portalAccountEnabled === true
 
   const saveClient = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -119,7 +115,7 @@ export function ClientsPage() {
     try {
       await api.delete(`/clients/${pendingDelete.id}`)
       await loadClients()
-      setMessage(`${pendingDelete.name} was deleted.`)
+      setMessage(`${pendingDelete.name} was archived.`)
       setPendingDelete(null)
     } catch (requestError) {
       setError(billingErrorMessage(requestError))
@@ -166,7 +162,7 @@ export function ClientsPage() {
               <td className="px-4 py-3">
                 <div className="flex gap-2">
                   <Button variant="secondary" onClick={() => openEdit(client)}>Edit</Button>
-                  <Button variant="destructive" onClick={() => setPendingDelete(client)}>Delete</Button>
+                  <Button variant="destructive" onClick={() => setPendingDelete(client)}>Archive</Button>
                 </div>
               </td>
             </tr>
@@ -185,26 +181,6 @@ export function ClientsPage() {
           <Input label="Phone" type="tel" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} />
           <Input label="Address" value={form.address} onChange={(event) => setForm({ ...form, address: event.target.value })} />
           <Input label="Tax number" value={form.taxNo} onChange={(event) => setForm({ ...form, taxNo: event.target.value })} />
-          <Input
-            label="Create Client Portal account"
-            type="checkbox"
-            className="!h-4 !w-4 accent-primary"
-            checked={form.createPortalAccount}
-            disabled={editingClientHasPortal}
-            onChange={(event) => setForm({ ...form, createPortalAccount: event.target.checked })}
-          />
-          {form.createPortalAccount && !editingClientHasPortal && (
-            <Input
-              label="Initial portal password"
-              type="password"
-              required
-              minLength={12}
-              autoComplete="new-password"
-              helperText="At least 12 characters. Share with the client through a secure channel."
-              value={form.portalPassword}
-              onChange={(event) => setForm({ ...form, portalPassword: event.target.value })}
-            />
-          )}
           {error && <Feedback type="error" message={error} />}
           <Button type="submit" className="w-full" isLoading={isLoading}>{editingId === null ? 'Create client' : 'Save client'}</Button>
         </form>
@@ -212,13 +188,13 @@ export function ClientsPage() {
       <Dialog
         open={pendingDelete !== null}
         onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
-        title="Delete client"
-        description={pendingDelete ? `Delete ${pendingDelete.name}? Clients with invoice history cannot be deleted.` : ''}
+        title="Archive client"
+        description={pendingDelete ? `Archive ${pendingDelete.name}? Existing invoices and payments stay in the business records.` : ''}
       >
         {error && <Feedback type="error" message={error} />}
         <div className="flex justify-end gap-3">
           <Button variant="secondary" onClick={() => setPendingDelete(null)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void deleteClient()}>Delete client</Button>
+          <Button variant="destructive" onClick={() => void deleteClient()}>Archive client</Button>
         </div>
       </Dialog>
     </div>

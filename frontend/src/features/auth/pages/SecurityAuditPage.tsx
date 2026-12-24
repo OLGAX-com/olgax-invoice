@@ -1,3 +1,9 @@
+/**
+ * Security audit component/module.
+ * Purpose: Displays authentication and account-security events for review and troubleshooting.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /audit/security endpoints.
+ */
 import { useEffect, useState } from 'react'
 import { Badge, DataTable, Feedback, MetricCard, SectionHeading } from '../../../components/ui'
 import api from '../../../lib/axios'

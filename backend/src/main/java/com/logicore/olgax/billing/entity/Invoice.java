@@ -1,8 +1,14 @@
 package com.logicore.olgax.billing.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+import org.hibernate.annotations.FilterDef;
+import org.hibernate.annotations.ParamDef;
+
 import com.logicore.olgax.auth.entity.Organization;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -29,7 +35,18 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the invoice entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
+@FilterDef(name = BranchScope.FILTER, autoEnabled = true, parameters = {
+        @ParamDef(name = "scopeOrganization", type = Long.class, resolver = BranchScope.OrganizationParameter.class),
+        @ParamDef(name = "scopeBranch", type = Long.class, resolver = BranchScope.BranchParameter.class),
+        @ParamDef(name = "scopeStaffUser", type = Long.class, resolver = BranchScope.StaffParameter.class)
+})
 @Table(name = "invoices")
 @Getter
 @Setter
@@ -45,6 +62,12 @@ public class Invoice {
         CANCELLED
     }
 
+    public enum PaymentProgress {
+        UNPAID,
+        PARTIALLY_PAID,
+        PAID
+    }
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -52,6 +75,16 @@ public class Invoice {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
+
+    @Column(nullable = false, updatable = false)
+    private Long branchId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private PaymentProgress paymentProgress = PaymentProgress.UNPAID;
+
+    @Column(nullable = false)
+    private boolean overdue;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "client_id", nullable = false)
@@ -112,6 +145,37 @@ public class Invoice {
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
+    private LocalDateTime issuedAt;
+
+    private LocalDateTime publishedAt;
+
+    private Long selectedDiscountId;
+    private Long selectedTaxId;
+
+    @Column(length = 3)
+    private String draftCurrency;
+
+    private LocalDateTime voidedAt;
+
+    @Column(length = 500)
+    private String voidReason;
+
+    @Embedded
+    private InvoiceIssueSnapshot issueSnapshot;
+
+    public InvoiceIssueSnapshot documentDetails() {
+        return issueSnapshot == null ? InvoiceIssueSnapshot.capture(this) : issueSnapshot;
+    }
+
+    public BigDecimal outstanding() {
+        return grandTotal.subtract(amountPaid).max(BigDecimal.ZERO);
+    }
+
+    public boolean isVisibleInPortal() {
+        return publishedAt != null && issuedAt != null && status != InvoiceStatus.DRAFT
+                && status != InvoiceStatus.CANCELLED;
+    }
+
     public static Invoice create(
             Organization organization,
             Client client,
@@ -120,6 +184,7 @@ public class Invoice {
             LocalDate dueDate) {
         Invoice invoice = new Invoice();
         invoice.organization = organization;
+        invoice.draftCurrency = organization.getCurrency();
         invoice.client = client;
         invoice.invoiceNumber = invoiceNumber;
         invoice.issueDate = issueDate;
@@ -130,6 +195,9 @@ public class Invoice {
 
     @PrePersist
     private void setDefaults() {
+        if (branchId == null) {
+            branchId = quotation == null ? BranchScope.branchForInsert() : 0L;
+        }
         if (issueDate == null) {
             issueDate = LocalDate.now();
         }
@@ -153,6 +221,9 @@ public class Invoice {
         }
         if (createdAt == null) {
             createdAt = LocalDateTime.now();
+        }
+        if (paymentProgress == null) {
+            paymentProgress = PaymentProgress.UNPAID;
         }
     }
 }

@@ -1,3 +1,8 @@
+/**
+ * Insights Forecast Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useState } from 'react'
 import { Badge, Button, Callout, DataTable, EmptyState, Feedback, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'

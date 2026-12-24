@@ -15,7 +15,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Function;
+
+/**
+ * Spring security configuration component for Jwt Service that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
 
 @Service
 public class JwtService {
@@ -59,15 +68,29 @@ public class JwtService {
     }
 
     private String generateToken(User user, Long clientId, String tokenType, long lifetimeMs) {
+        return generateToken(user, clientId, tokenType, lifetimeMs, null);
+    }
+
+    public String generateSessionToken(User user, Long clientId, String sessionId, boolean refresh) {
+        return generateToken(user, clientId, refresh ? "refresh" : "access",
+                refresh ? refreshExpirationMs : expirationMs, sessionId);
+    }
+
+    private String generateToken(User user, Long clientId, String tokenType, long lifetimeMs, String sessionId) {
         if (user.getRole() == RoleType.CLIENT && clientId == null) {
             throw new IllegalArgumentException("A client ID is required for CLIENT tokens");
         }
 
+        // Identity, role, tenant, and token-type claims drive authorization after signature
+        // validation; a separate subject and identifier keep token identity and replay checks explicit.
         Map<String, Object> claims = new HashMap<>();
         claims.put("userId", user.getId());
         claims.put("email", user.getEmail());
         claims.put("role", user.getRole().name());
         claims.put("tokenType", tokenType);
+        if (sessionId != null) {
+            claims.put("sessionId", sessionId);
+        }
         if (user.getOrganization() != null) {
             claims.put("organizationId", user.getOrganization().getId());
         }
@@ -79,6 +102,7 @@ public class JwtService {
         return Jwts.builder()
                 .setClaims(claims)
                 .setSubject(user.getUsername())
+                .setId(UUID.randomUUID().toString())
                 .setIssuedAt(now)
                 .setExpiration(new Date(now.getTime() + lifetimeMs))
                 .signWith(signingKey, SignatureAlgorithm.HS256)
@@ -94,7 +118,10 @@ public class JwtService {
     }
 
     public Long extractUserId(String token) {
-        return extractClaim(token, claims -> claims.get("userId", Number.class).longValue());
+        return extractClaim(token, claims -> {
+            Number value = claims.get("userId", Number.class);
+            return value == null ? null : value.longValue();
+        });
     }
 
     public Long extractOrganizationId(String token) {
@@ -113,6 +140,14 @@ public class JwtService {
 
     public String extractRole(String token) {
         return extractClaim(token, claims -> claims.get("role", String.class));
+    }
+
+    public String extractSessionId(String token) {
+        return extractClaim(token, claims -> claims.get("sessionId", String.class));
+    }
+
+    public boolean isRefreshToken(String token) {
+        return "refresh".equals(extractClaim(token, claims -> claims.get("tokenType", String.class)));
     }
 
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {

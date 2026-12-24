@@ -11,7 +11,6 @@ import com.logicore.olgax.auth.repository.OrganizationRepository;
 import com.logicore.olgax.auth.repository.TrustedDeviceRepository;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.repository.ClientRepository;
-import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -60,7 +59,8 @@ class AuthServicePasswordResetTest {
                 mock(RiskScoringService.class),
                 mock(FaceRecognitionService.class),
                 auditLogService,
-                emailOtpService);
+                emailOtpService, mock(AuthSessionService.class),
+                mock(com.logicore.olgax.common.security.CurrentUserAccess.class));
         when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.ADMIN))
                 .thenReturn(Optional.of(user));
         when(passwordEncoder.encode("new-password-value")).thenReturn("new-password-hash");
@@ -86,7 +86,7 @@ class AuthServicePasswordResetTest {
     @Test
     void passwordResetEmailUsesTheSelectedRoleLabel() {
         when(emailOtpService.generateOtp()).thenReturn("123456");
-        for (RoleType role : new RoleType[] {RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT}) {
+        for (RoleType role : new RoleType[] {RoleType.ADMIN, RoleType.CLIENT}) {
             User roleUser = User.create(
                     user.getOrganization(), role.name(), user.getEmail(),
                     "password-hash", null, role);
@@ -97,22 +97,34 @@ class AuthServicePasswordResetTest {
         }
 
         verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
-        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Staff");
         verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Client");
     }
 
     @Test
     void rejectsPasswordResetWhenTheSelectedRoleAccountDoesNotExist() {
-        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.STAFF))
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
                 .thenReturn(Optional.empty());
 
-        ResourceNotFoundException exception = assertThrows(
-                ResourceNotFoundException.class,
+        ResponseStatusException exception = assertThrows(
+                ResponseStatusException.class,
                 () -> authService.forgotPassword(new PasswordResetRequest(
-                        user.getEmail(), RoleType.STAFF, null, null)));
+                        user.getEmail(), RoleType.CLIENT, null, null)));
 
-        assertEquals("No STAFF account found with this email.", exception.getMessage());
+        assertEquals("Reset request is invalid or expired", exception.getReason());
         verifyNoInteractions(emailOtpService);
+    }
+
+    @Test
+    void forgotPasswordFallsBackToTheOnlyAccountForAnEmail() {
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
+                .thenReturn(Optional.empty());
+        when(userRepository.findAllByEmailIgnoreCase(user.getEmail())).thenReturn(java.util.List.of(user));
+        when(emailOtpService.generateOtp()).thenReturn("123456");
+
+        authService.forgotPassword(new PasswordResetRequest(
+                user.getEmail(), RoleType.CLIENT, null, null));
+
+        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
     }
 
     @Test
@@ -155,24 +167,24 @@ class AuthServicePasswordResetTest {
 
     @Test
     void profileAndPasswordUpdatesAreScopedToTheAuthenticatedRole() {
-        User staff = User.create(
-                user.getOrganization(), "Administrator (Staff)", user.getEmail(),
-                "staff-old-hash", null, RoleType.STAFF);
-        when(userRepository.findByEmailIgnoreCase(user.getEmail() + ":STAFF")).thenCallRealMethod();
-        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.STAFF))
-                .thenReturn(Optional.of(staff));
-        when(passwordEncoder.matches("current-password", "staff-old-hash")).thenReturn(true);
-        when(passwordEncoder.encode("new-password-value")).thenReturn("staff-new-hash");
+        User manager = User.create(
+                user.getOrganization(), "Organization Manager", user.getEmail(),
+                "manager-old-hash", null, RoleType.MANAGER);
+        when(userRepository.findByEmailIgnoreCase(user.getEmail() + ":MANAGER")).thenCallRealMethod();
+        when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.MANAGER))
+                .thenReturn(Optional.of(manager));
+        when(passwordEncoder.matches("current-password", "manager-old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("new-password-value")).thenReturn("manager-new-hash");
 
         authService.updateProfile(
-                user.getEmail() + ":STAFF",
-                new UserProfileUpdateRequest("Staff Display Name", null));
+                user.getEmail() + ":MANAGER",
+                new UserProfileUpdateRequest("Manager Display Name", null));
         authService.changePassword(
-                user.getEmail() + ":STAFF",
+                user.getEmail() + ":MANAGER",
                 new ChangePasswordRequest("current-password", "new-password-value"));
 
-        assertEquals("Staff Display Name", staff.getFullName());
-        assertEquals("staff-new-hash", staff.getPassword());
+        assertEquals("Manager Display Name", manager.getFullName());
+        assertEquals("manager-new-hash", manager.getPassword());
         assertEquals("Administrator", user.getFullName());
         assertEquals("old-password-hash", user.getPassword());
     }

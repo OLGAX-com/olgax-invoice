@@ -5,7 +5,7 @@ export interface AuthUser {
   fullName: string
   email: string
   phone: string | null
-  role: 'ADMIN' | 'MANAGER' | 'STAFF' | 'CLIENT'
+  role: 'ADMIN' | 'MANAGER' | 'CLIENT'
   organizationId: number
   organizationName: string
   currency: string | null

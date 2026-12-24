@@ -11,6 +11,7 @@ import com.logicore.olgax.auth.dto.RegisterRequest;
 import com.logicore.olgax.auth.dto.UserProfileUpdateRequest;
 import com.logicore.olgax.auth.dto.UserResponse;
 import com.logicore.olgax.auth.dto.VerifyEmailOtpRequest;
+import com.logicore.olgax.auth.dto.RegisterClientRequest;
 import com.logicore.olgax.auth.entity.LoginAttempt;
 import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.entity.RoleType;
@@ -20,17 +21,25 @@ import com.logicore.olgax.auth.repository.LoginAttemptRepository;
 import com.logicore.olgax.auth.repository.OrganizationRepository;
 import com.logicore.olgax.auth.repository.TrustedDeviceRepository;
 import com.logicore.olgax.auth.repository.UserRepository;
+import com.logicore.olgax.auth.repository.BranchRepository;
+import com.logicore.olgax.auth.repository.MembershipRepository;
+import com.logicore.olgax.auth.entity.Branch;
+import com.logicore.olgax.auth.entity.Membership;
 import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
+import com.logicore.olgax.common.security.CurrentUserAccess;
 import com.logicore.olgax.config.JwtService;
+import io.jsonwebtoken.JwtException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -38,7 +47,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
+
+/**
+ * Module 1 security and domain service for Auth Service workflows, including authentication, session, organization, branch, invitation, risk, or audit behavior.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
 
 @Service
 public class AuthService {
@@ -56,9 +72,33 @@ public class AuthService {
     private final FaceRecognitionService faceRecognitionService;
     private final AuditLogService auditLogService;
     private final EmailOtpService emailOtpService;
+    private final AuthSessionService sessions;
+    private final CurrentUserAccess currentUserAccess;
     private final String dummyPasswordHash;
     private final Map<String, Challenge> challenges = new ConcurrentHashMap<>();
 
+    @Autowired(required = false)
+    private BranchRepository branchRepository;
+
+    @Autowired(required = false)
+    private MembershipRepository membershipRepository;
+
+/**
+ * Executes the auth service operation for Module 1.
+ * @param organizationRepository the organization repository used to complete this operation
+ * @param clientRepository the client repository used to complete this operation
+ * @param userRepository the user repository used to complete this operation
+ * @param trustedDeviceRepository the trusted device repository used to complete this operation
+ * @param loginAttemptRepository the login attempt repository used to complete this operation
+ * @param passwordEncoder the password encoder used to complete this operation
+ * @param jwtService the jwt service used to complete this operation
+ * @param riskScoringService the risk scoring service used to complete this operation
+ * @param faceRecognitionService the face recognition service used to complete this operation
+ * @param auditLogService the audit log service used to complete this operation
+ * @param emailOtpService the email otp service used to complete this operation
+ * @param sessions the sessions used to complete this operation
+ * @param currentUserAccess the current user access used to complete this operation
+ */
     public AuthService(
             OrganizationRepository organizationRepository,
             ClientRepository clientRepository,
@@ -70,7 +110,7 @@ public class AuthService {
             RiskScoringService riskScoringService,
             FaceRecognitionService faceRecognitionService,
             AuditLogService auditLogService,
-            EmailOtpService emailOtpService) {
+            EmailOtpService emailOtpService, AuthSessionService sessions, CurrentUserAccess currentUserAccess) {
         this.organizationRepository = organizationRepository;
         this.clientRepository = clientRepository;
         this.userRepository = userRepository;
@@ -82,50 +122,42 @@ public class AuthService {
         this.faceRecognitionService = faceRecognitionService;
         this.auditLogService = auditLogService;
         this.emailOtpService = emailOtpService;
+        this.sessions = sessions;
+        this.currentUserAccess = currentUserAccess;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
+/**
+ * Executes the register operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public RegistrationResponse register(RegisterRequest request) {
         String email = request.email().trim().toLowerCase();
         User admin = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN).orElse(null);
-        User staff = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.STAFF).orElse(null);
-        User client = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.CLIENT).orElse(null);
-        List<User> existingRoleAccounts = Stream.of(admin, staff, client)
-                .filter(account -> account != null)
-                .toList();
-        if (existingRoleAccounts.stream().anyMatch(User::isEmailVerified)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An account with this email already exists");
+        if (admin != null && admin.isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "An owner account with this email already exists");
         }
-        Organization organization = admin != null ? admin.getOrganization()
-                : staff != null ? staff.getOrganization()
-                : client != null ? client.getOrganization()
-                : null;
+        Organization organization = admin == null ? null : admin.getOrganization();
         if (organization == null) {
-            organization = organizationRepository.saveAndFlush(Organization.create(
+            Organization requestedOrganization = Organization.create(
                     request.organizationName().trim(),
                     email,
                     normalize(request.phone()),
-                    normalize(request.currency())));
+                    normalize(request.currency()) == null ? "USD" : normalize(request.currency()));
+            requestedOrganization.setTimezone("UTC");
+            organization = organizationRepository.saveAndFlush(requestedOrganization);
         }
+        ensureDefaultBranch(organization);
 
         String fullName = request.fullName().trim();
         String phone = normalize(request.phone());
         String encodedPassword = passwordEncoder.encode(request.password());
         admin = saveRegistrationAccount(
                 organization, fullName, email, encodedPassword, phone, RoleType.ADMIN);
-        staff = saveRegistrationAccount(
-                organization, fullName + " (Staff)", email, encodedPassword, phone, RoleType.STAFF);
-        User clientUser = saveRegistrationAccount(
-                organization, fullName + " (Client)", email, encodedPassword, phone, RoleType.CLIENT);
-
-        if (clientRepository.findByPortalUserId(clientUser.getId()).isEmpty()) {
-            Client portalClient = Client.create(organization, fullName, email, phone, null, null);
-            portalClient.setPortalUser(clientUser);
-            clientRepository.save(portalClient);
-        }
-
-        issueRegistrationOtp(email, List.of(admin, staff, clientUser));
+        ensureMembership(organization, admin, RoleType.ADMIN);
+        issueRegistrationOtp(email, List.of(admin));
         auditLogService.record(
                 "REGISTER", admin, "Organization", organization.getId().toString(),
                 null, null, null, "SUCCESS");
@@ -135,88 +167,113 @@ public class AuthService {
                 "A verification code has been sent to your email address.");
     }
 
+/**
+ * Executes the verify email otp operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public AuthResponse verifyEmailOtp(VerifyEmailOtpRequest request) {
         String email = request.email().trim().toLowerCase();
-        List<User> users = userRepository.findAllByEmailIgnoreCase(email);
-        List<User> roleAccounts = users.stream()
-                .filter(account -> account.getRole() == RoleType.ADMIN
-                        || account.getRole() == RoleType.STAFF
-                        || account.getRole() == RoleType.CLIENT)
-                .toList();
-        User admin = roleAccounts.stream()
-                .filter(account -> account.getRole() == RoleType.ADMIN)
-                .findFirst()
+        RoleType role = request.role();
+        User admin = userRepository.findByEmailIgnoreCaseAndRole(email, role)
                 .orElseThrow(this::invalidEmailOtp);
-        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT).stream()
-                .allMatch(role -> roleAccounts.stream().anyMatch(account -> account.getRole() == role));
-        LocalDateTime now = LocalDateTime.now();
-        boolean otpValid = request.otp() != null
-                && request.otp().matches("[0-9]{6}")
-                && roleAccounts.stream().allMatch(account ->
-                        !account.isEmailVerified()
-                                && account.getOtpCode() != null
-                                && account.getOtpCode().equals(request.otp())
-                                && account.getOtpExpiry() != null
-                                && account.getOtpExpiry().isAfter(now));
-        if (!hasAllRoleAccounts || !otpValid) {
+        if (admin.isEmailVerified() || request.otp() == null || !request.otp().matches("[0-9]{6}")
+                || !request.otp().equals(admin.getOtpCode()) || admin.getOtpExpiry() == null
+                || !admin.getOtpExpiry().isAfter(LocalDateTime.now())) {
             throw invalidEmailOtp();
         }
 
-        roleAccounts.forEach(account -> {
-            account.setEmailVerified(true);
-            account.setStatus(User.UserStatus.ACTIVE);
-            account.setOtpCode(null);
-            account.setOtpExpiry(null);
-        });
-        userRepository.saveAllAndFlush(roleAccounts);
+        admin.setEmailVerified(true);
+        admin.setStatus(User.UserStatus.ACTIVE);
+        admin.setOtpCode(null);
+        admin.setOtpExpiry(null);
+        userRepository.saveAndFlush(admin);
         auditLogService.record(
                 "EMAIL_VERIFIED", admin, "User", admin.getId().toString(),
                 null, null, null, "SUCCESS");
         return createAuthenticatedResponse(admin);
     }
 
+/**
+ * Executes the register client operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
+    @Transactional
+    public RegistrationResponse registerClient(RegisterClientRequest request) {
+        String email = request.email().trim().toLowerCase();
+        if (userRepository.existsByEmailIgnoreCaseAndRole(email, RoleType.CLIENT)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "A client account with this email already exists");
+        }
+
+        Organization organization = Organization.create(
+                request.companyName().trim(), email, null, "USD");
+        organization.setTimezone("UTC");
+        organization = organizationRepository.saveAndFlush(organization);
+        ensureDefaultBranch(organization);
+
+        User clientUser = User.create(
+                organization, request.fullName().trim(), email,
+                passwordEncoder.encode(request.password()), null, RoleType.CLIENT);
+        clientUser.setStatus(User.UserStatus.ACTIVE);
+        clientUser.setEmailVerified(false);
+        clientUser = userRepository.saveAndFlush(clientUser);
+        ensureMembership(organization, clientUser, RoleType.CLIENT);
+
+        Client client = Client.create(organization, request.companyName().trim(), email, null, null, null);
+        client.setPortalUser(clientUser);
+        clientRepository.saveAndFlush(client);
+
+        issueRegistrationOtp(email, List.of(clientUser));
+        auditLogService.record("CLIENT_REGISTERED", clientUser, "Client", client.getId().toString(),
+                null, null, null, "SUCCESS");
+        return new RegistrationResponse(
+                "OTP_REQUIRED", email, "A verification code has been sent to your email address.");
+    }
+
+/**
+ * Executes the resend otp operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public RegistrationResponse resendOtp(ResendOtpRequest request) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN)
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.NOT_FOUND, "No account exists with this email address"));
+        RoleType role = request.role();
+        User user = userRepository.findByEmailIgnoreCaseAndRole(email, role)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
+                        "No account exists with this email address"));
         if (user.isEmailVerified()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "This email address has already been verified");
         }
 
-        List<User> roleAccounts = userRepository.findAllByEmailIgnoreCase(email).stream()
-                .filter(account -> account.getRole() == RoleType.ADMIN
-                        || account.getRole() == RoleType.STAFF
-                        || account.getRole() == RoleType.CLIENT)
-                .toList();
-        boolean hasAllRoleAccounts = List.of(RoleType.ADMIN, RoleType.STAFF, RoleType.CLIENT).stream()
-                .allMatch(role -> roleAccounts.stream().anyMatch(account -> account.getRole() == role));
-        if (!hasAllRoleAccounts) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "Registration accounts are incomplete. Please register again.");
-        }
-        issueRegistrationOtp(email, roleAccounts);
+        issueRegistrationOtp(email, List.of(user));
         return new RegistrationResponse(
                 "OTP_REQUIRED",
                 email,
                 "A new verification code has been sent to your email address.");
     }
 
+/**
+ * Executes the login operation for Module 1.
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String email = request.email().trim().toLowerCase();
         User user = userRepository.findByEmailIgnoreCaseAndRole(email, request.role()).orElse(null);
-        boolean passwordMatches = user == null
-                ? passwordEncoder.matches(request.password(), dummyPasswordHash)
-                : passwordEncoder.matches(request.password(), user.getPassword());
-        if (user == null || !passwordMatches) {
+        if (user == null) {
+            throw new ResourceNotFoundException("Account not found. No account exists with this email.");
+        }
+        if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             loginAttemptRepository.save(LoginAttempt.create(
                     user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
                     false, "FAILED"));
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, INVALID_CREDENTIALS);
+            throw new BadCredentialsException("Invalid username or password.");
         }
         if (!user.isEmailVerified()) {
             loginAttemptRepository.save(LoginAttempt.create(
@@ -271,6 +328,11 @@ public class AuthService {
         return createAuthenticatedResponse(user);
     }
 
+/**
+ * Executes the verify face operation for Module 1.
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(noRollbackFor = ResponseStatusException.class)
     public AuthResponse verifyFace(FaceVerifyRequest request) {
         if (request.challengeToken() == null || request.challengeToken().isBlank()) {
@@ -314,15 +376,16 @@ public class AuthService {
         return createAuthenticatedResponse(user);
     }
 
+/**
+ * Executes the forgot password operation for Module 1.
+ * @param request the request used to complete this operation
+ */
     @Transactional
     public void forgotPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
         String email = request.email().trim().toLowerCase();
-        RoleType targetRole = request.role() == null ? RoleType.ADMIN : request.role();
-        User user = userRepository.findByEmailIgnoreCaseAndRole(
-                        email, targetRole)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "No " + targetRole.name() + " account found with this email."));
+        User user = findPasswordResetUser(request);
+        RoleType targetRole = user.getRole();
         String otp = emailOtpService.generateOtp();
         user.setOtpCode(otp);
         user.setOtpExpiry(LocalDateTime.now().plusMinutes(EmailOtpService.OTP_EXPIRY_MINUTES));
@@ -334,6 +397,10 @@ public class AuthService {
         LOGGER.info("[FORGOT PASSWORD OTP SENT] Role: {} | Email: {}", targetRole, user.getEmail());
     }
 
+/**
+ * Executes the verify password reset otp operation for Module 1.
+ * @param request the request used to complete this operation
+ */
     @Transactional(readOnly = true)
     public void verifyPasswordResetOtp(PasswordResetRequest request) {
         require(request.email(), "Email is required");
@@ -344,6 +411,10 @@ public class AuthService {
         }
     }
 
+/**
+ * Executes the reset password operation for Module 1.
+ * @param request the request used to complete this operation
+ */
     @Transactional
     public void resetPassword(PasswordResetRequest request) {
         require(request.email(), "Email is required");
@@ -361,8 +432,14 @@ public class AuthService {
         auditLogService.record(
                 "PASSWORD_RESET", user, "User", user.getId().toString(),
                 null, null, null, "PASSED");
+        sessions.revokeAll(user);
     }
 
+/**
+ * Executes the change password operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ */
     @Transactional
     public void changePassword(String email, ChangePasswordRequest request) {
         User user = getUser(email);
@@ -370,8 +447,15 @@ public class AuthService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Current password is incorrect");
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        sessions.revokeAll(user);
     }
 
+/**
+ * Executes the update profile operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional
     public UserResponse updateProfile(String email, UserProfileUpdateRequest request) {
         User user = getUser(email);
@@ -380,11 +464,22 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
+/**
+ * Executes the current user operation for Module 1.
+ * @param email the email used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
     @Transactional(readOnly = true)
     public UserResponse currentUser(String email) {
         return UserResponse.from(getUser(email));
     }
 
+/**
+ * Executes the enroll face operation for Module 1.
+ * @param email the email used to complete this operation
+ * @param request the request used to complete this operation
+ * @param ipAddress the ip address used to complete this operation
+ */
     @Transactional
     public void enrollFace(String email, FaceVerifyRequest request, String ipAddress) {
         User user = getUser(email);
@@ -396,18 +491,118 @@ public class AuthService {
 
     private AuthResponse createAuthenticatedResponse(User user) {
         user.setLastLoginAt(LocalDateTime.now());
-        Long clientId = user.getRole() == RoleType.CLIENT
-                ? clientRepository.findByPortalUserId(user.getId())
+        return authenticatedResponse(user, sessions.open(user, portalClientId(user)));
+    }
+
+/**
+ * Executes the refresh session operation for Module 1.
+ * @param refreshToken the refresh token used to complete this operation
+ * @return the result of the completed Module 1 operation
+ */
+    @Transactional
+    public AuthResponse refreshSession(String refreshToken) {
+        String sessionId = requireRefreshSession(refreshToken);
+        User user = currentUserAccess.authenticatedUser(jwtService.extractUserId(refreshToken),
+                        jwtService.extractOrganizationId(refreshToken), jwtService.extractRole(refreshToken))
+                .orElseThrow(this::invalidSession);
+        AuthSessionService.Tokens tokens = sessions.rotate(user, portalClientId(user), refreshToken, sessionId);
+        if (tokens == null) {
+            throw invalidSession();
+        }
+        return authenticatedResponse(user, tokens);
+    }
+
+/**
+ * Executes the logout operation for Module 1.
+ * @param refreshToken the refresh token used to complete this operation
+ */
+    @Transactional
+    public void logout(String refreshToken) {
+        String sessionId = requireRefreshSession(refreshToken);
+        sessions.revoke(sessionId, jwtService.extractOrganizationId(refreshToken), jwtService.extractUserId(refreshToken));
+    }
+
+    private String requireRefreshSession(String token) {
+        try {
+            if (token != null && jwtService.isRefreshToken(token)) {
+                String sessionId = jwtService.extractSessionId(token);
+                if (sessionId != null) {
+                    return sessionId;
+                }
+            }
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw invalidSession();
+        }
+        throw invalidSession();
+    }
+
+    private ResponseStatusException invalidSession() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Session expired. Sign in again.");
+    }
+
+    private Long portalClientId(User user) {
+        return user.getRole() == RoleType.CLIENT
+                ? clientRepository.findByPortalUserIdAndOrganizationId(user.getId(), user.getOrganization().getId())
                         .map(Client::getId)
                         .orElseThrow(() -> new ResponseStatusException(
                                 HttpStatus.FORBIDDEN, "Client portal account is not linked to a client record"))
                 : null;
+    }
+
+    private AuthResponse authenticatedResponse(User user, AuthSessionService.Tokens tokens) {
         return new AuthResponse(
                 AuthResponse.Status.SUCCESS,
-                jwtService.generateToken(user, clientId),
-                jwtService.generateRefreshToken(user, clientId),
+                tokens.access(),
+                tokens.refresh(),
                 null,
                 UserResponse.from(user));
+    }
+
+    private void ensureDefaultBranch(Organization organization) {
+        if (branchRepository == null) {
+            return;
+        }
+        Branch branch = branchRepository
+                .findFirstByOrganizationIdAndDefaultBranchTrue(organization.getId()).orElse(null);
+        if (branch == null) {
+            branch = Branch.create(organization, "Default Branch", true);
+        }
+        branch.setOrganization(organization);
+        branch.setOrganizationId(organization.getId());
+        branch.setName("Default Branch");
+        branch.setDefaultBranch(true);
+        branch.setIsDefault(true);
+        branch.setActive(true);
+        branch.setIsActive(true);
+        branch.setCode("DEFAULT");
+        branch.setTimezone(organization.getTimezone() == null ? "UTC" : organization.getTimezone());
+        if (branch.getCreatedAt() == null) {
+            branch.setCreatedAt(LocalDateTime.now());
+        }
+        branchRepository.saveAndFlush(branch);
+    }
+
+    private void ensureMembership(Organization organization, User user, RoleType role) {
+        if (membershipRepository == null) {
+            return;
+        }
+        Membership membership = membershipRepository
+                .findByOrganizationIdAndUserId(organization.getId(), user.getId()).orElse(null);
+        if (membership == null) {
+            membership = Membership.create(organization, user, role);
+        }
+        membership.setOrganization(organization);
+        membership.setOrganizationId(organization.getId());
+        membership.setUser(user);
+        membership.setUserId(user.getId());
+        membership.setRole(role);
+        membership.setAllBranchesAccess(role == RoleType.ADMIN);
+        membership.setActive(true);
+        membership.setStatus("ACTIVE");
+        if (membership.getCreatedAt() == null) {
+            membership.setCreatedAt(LocalDateTime.now());
+        }
+        membershipRepository.saveAndFlush(membership);
     }
 
     private User saveRegistrationAccount(
@@ -467,8 +662,15 @@ public class AuthService {
     private User findPasswordResetUser(PasswordResetRequest request) {
         String email = request.email().trim().toLowerCase();
         RoleType targetRole = request.role() == null ? RoleType.ADMIN : request.role();
-        return userRepository.findByEmailIgnoreCaseAndRole(email, targetRole)
-                .orElseThrow(this::invalidPasswordResetRequest);
+        User matchingRole = userRepository.findByEmailIgnoreCaseAndRole(email, targetRole).orElse(null);
+        if (matchingRole != null) {
+            return matchingRole;
+        }
+        List<User> accounts = userRepository.findAllByEmailIgnoreCase(email);
+        if (accounts.size() == 1) {
+            return accounts.get(0);
+        }
+        throw invalidPasswordResetRequest();
     }
 
     private boolean isPasswordResetOtpValid(User user, String otp) {
@@ -485,7 +687,6 @@ public class AuthService {
     private String roleLabel(RoleType role) {
         return switch (role) {
             case ADMIN -> "Admin";
-            case STAFF -> "Staff";
             case CLIENT -> "Client";
             case MANAGER -> "Manager";
         };

@@ -1,4 +1,11 @@
+/**
+ * Authentication context component/module.
+ * Purpose: Owns authenticated-user, session, role, and branch state and exposes login/logout/context operations to consumers.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/session endpoints.
+ */
 import { useCallback, useMemo, useState, type ReactNode } from 'react'
+import api from '../lib/axios'
 import { AuthContext, type AuthContextValue, type AuthUser, type AuthResponse } from './auth-context'
 
 function readStoredUser(): AuthUser | null {
@@ -27,6 +34,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     sessionStorage.setItem('olgax-user', JSON.stringify(response.user))
     sessionStorage.setItem('olgax-token', response.token)
+    if (response.refreshToken) sessionStorage.setItem('olgax-refresh-token', response.refreshToken)
+    else sessionStorage.removeItem('olgax-refresh-token')
     setUser(response.user)
     setToken(response.token)
   }, [])
@@ -37,6 +46,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const logout = useCallback(() => {
+    const refreshToken = sessionStorage.getItem('olgax-refresh-token')
+    if (refreshToken) {
+      void api.post('/auth/logout', { refreshToken }).catch(() => {})
+    }
+    sessionStorage.removeItem('olgax-refresh-token')
+    sessionStorage.removeItem('olgax-branch')
     sessionStorage.removeItem('olgax-user')
     sessionStorage.removeItem('olgax-token')
     setUser(null)

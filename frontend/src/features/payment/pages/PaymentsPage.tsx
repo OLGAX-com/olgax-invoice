@@ -1,3 +1,8 @@
+/**
+ * Payments Page component/module.
+ * This module has no dedicated props contract.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
@@ -5,7 +10,7 @@ import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
 import type { InvoiceOption, Payment, PaymentMethod, PaymentStatus } from '../types'
 
-const paymentMethods: PaymentMethod[] = ['CASH', 'BANK_TRANSFER', 'STRIPE', 'PAYPAL']
+const paymentMethods: PaymentMethod[] = ['CASH', 'BANK_TRANSFER']
 
 function isPaymentMethod(value: string): value is PaymentMethod {
   return paymentMethods.some((method) => method === value)
@@ -28,11 +33,14 @@ export function PaymentsPage() {
   const [refundPayment, setRefundPayment] = useState<Payment | null>(null)
   const [invoiceId, setInvoiceId] = useState('')
   const [amount, setAmount] = useState('')
+  const [paymentDate, setPaymentDate] = useState('')
+  const [requestKey, setRequestKey] = useState(() => crypto.randomUUID())
   const [paymentMethod, setPaymentMethod] = useState('BANK_TRANSFER')
   const [gatewayReference, setGatewayReference] = useState('')
   const [notes, setNotes] = useState('')
   const [refundAmount, setRefundAmount] = useState('')
   const [refundReason, setRefundReason] = useState('')
+  const [refundKey, setRefundKey] = useState('')
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -77,6 +85,8 @@ export function PaymentsPage() {
   const resetRecord = () => {
     setInvoiceId('')
     setAmount('')
+    setPaymentDate('')
+    setRequestKey(crypto.randomUUID())
     setPaymentMethod('BANK_TRANSFER')
     setGatewayReference('')
     setNotes('')
@@ -94,8 +104,10 @@ export function PaymentsPage() {
     try {
       const { data } = await api.post<Payment>('/payments', {
         invoiceId: Number(invoiceId),
-        amount: Number(amount),
+        amount,
         paymentMethod,
+        paymentDate: paymentDate || null,
+        requestKey,
         gatewayReference: gatewayReference.trim() || null,
         notes: notes.trim() || null,
       })
@@ -120,8 +132,9 @@ export function PaymentsPage() {
     setIsLoading(true)
     try {
       await api.post(`/payments/${refundPayment.id}/refund`, {
-        refundAmount: Number(refundAmount),
+        refundAmount,
         reason: refundReason.trim(),
+        requestKey: refundKey,
       })
       await loadPayments()
       setMessage(`Refund issued for payment ${refundPayment.id}.`)
@@ -187,10 +200,11 @@ export function PaymentsPage() {
                         setRefundPayment(payment)
                         setRefundAmount(String(payment.amount))
                         setRefundReason('')
+                        setRefundKey(crypto.randomUUID())
                         setError('')
                       }}
                     >
-                      Issue Refund
+                      Record refund
                     </Button>
                   )}
               </td>
@@ -220,11 +234,13 @@ export function PaymentsPage() {
             required
           />
           <datalist id="payment-invoice-options">
-            {invoices.filter((invoice) => invoice.amountDue > 0 && invoice.status !== 'CANCELLED').map((invoice) => (
+            {invoices.filter((invoice) => invoice.amountDue > 0
+              && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)).map((invoice) => (
               <option key={invoice.id} value={invoice.id} label={`${invoice.invoiceNumber} — ${invoice.clientName} (${money(invoice.amountDue, currency)} due)`} />
             ))}
           </datalist>
           <Input label="Amount" type="number" min="0.01" step="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} required />
+          <Input label="Payment date" type="date" value={paymentDate} onChange={(event) => setPaymentDate(event.target.value)} />
           <Input
             label="Payment method"
             list="payment-method-options"
@@ -235,7 +251,7 @@ export function PaymentsPage() {
             required
           />
           <datalist id="payment-method-options">{paymentMethods.map((method) => <option key={method} value={method} />)}</datalist>
-          <Input label="Gateway reference (optional)" value={gatewayReference} onChange={(event) => setGatewayReference(event.target.value)} maxLength={255} />
+          <Input label="Payment reference (optional)" value={gatewayReference} onChange={(event) => setGatewayReference(event.target.value)} maxLength={255} />
           <Input label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} maxLength={10000} />
           <div className="flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={() => setRecordOpen(false)}>Cancel</Button>
@@ -247,8 +263,8 @@ export function PaymentsPage() {
       <Dialog
         open={refundPayment !== null}
         onOpenChange={(open) => { if (!open) setRefundPayment(null) }}
-        title="Issue refund"
-        description={refundPayment ? `Refund payment ${refundPayment.id} for invoice ${refundPayment.invoiceNumber ?? ''}.` : ''}
+        title="Record confirmed refund"
+        description={refundPayment ? `Record money already returned for payment ${refundPayment.id}.` : ''}
       >
         <form className="space-y-4" onSubmit={(event) => void issueRefund(event)}>
           {error && <Feedback type="error" message={error} />}
@@ -256,7 +272,7 @@ export function PaymentsPage() {
           <Input label="Refund reason" value={refundReason} onChange={(event) => setRefundReason(event.target.value)} required maxLength={500} />
           <div className="flex justify-end gap-3">
             <Button type="button" variant="secondary" onClick={() => setRefundPayment(null)}>Cancel</Button>
-            <Button type="submit" isLoading={isLoading}>Issue refund</Button>
+            <Button type="submit" isLoading={isLoading}>Record refund</Button>
           </div>
         </form>
       </Dialog>

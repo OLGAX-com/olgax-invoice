@@ -21,6 +21,11 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the billing calculation service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class BillingCalculationService {
 
@@ -56,6 +61,7 @@ public class BillingCalculationService {
             boolean earlyPaymentEligible) {
         Long organizationId = organization.getId();
         Client client = clientRepository.findByIdAndOrganizationId(clientId, organizationId)
+                .filter(Client::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Client", "id", clientId));
         List<CalculatedLine> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;

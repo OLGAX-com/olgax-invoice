@@ -5,6 +5,9 @@ export default {
     extend: {
       colors: {
         primary: "var(--color-primary)",
+        primaryHover: "var(--color-primary-hover)",
+        accent: "var(--color-accent)",
+        accentHover: "var(--color-accent-hover)",
         sidebar: "var(--color-sidebar)",
         link: "var(--color-link)",
         canvas: "var(--color-canvas)",

@@ -10,6 +10,7 @@ import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.entity.Discount;
 import com.logicore.olgax.billing.entity.Invoice;
+import com.logicore.olgax.billing.entity.InvoiceIssueSnapshot;
 import com.logicore.olgax.billing.entity.InvoiceItem;
 import com.logicore.olgax.billing.entity.PricingItem;
 import com.logicore.olgax.billing.entity.Quotation;
@@ -39,6 +40,14 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+
+/**
+ * Spring security configuration component for Demo Data Seeder that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
 
 @Component
 @ConditionalOnProperty(name = "app.demo-seed.enabled", havingValue = "true", matchIfMissing = true)
@@ -112,18 +121,13 @@ public class DemoDataSeeder implements CommandLineRunner {
         User admin = userRepository.save(User.create(
                 organization, "LogiCore Administrator", "admin@olgax.com",
                 passwordEncoder.encode("Admin@123"), "+1-555-0101", RoleType.ADMIN));
-        User staff = userRepository.save(User.create(
-                organization, "LogiCore Staff", "staff@olgax.com",
-                passwordEncoder.encode("Staff@123"), "+1-555-0102", RoleType.STAFF));
         User portalUser = userRepository.save(User.create(
                 organization, "Acme Accounts Payable", "client@acme.com",
                 passwordEncoder.encode("Client@123"), "+1-555-0103", RoleType.CLIENT));
         admin.setEmailVerified(true);
-        staff.setEmailVerified(true);
         portalUser.setEmailVerified(true);
         trustedDeviceRepository.saveAll(List.of(
                 TrustedDevice.create(admin, "olgax-demo-admin", "Olgax demo browser", null, null),
-                TrustedDevice.create(staff, "olgax-demo-staff", "Olgax demo browser", null, null),
                 TrustedDevice.create(portalUser, "olgax-demo-client", "Olgax demo browser", null, null)));
 
         Client acme = clientRepository.save(Client.create(
@@ -227,7 +231,7 @@ public class DemoDataSeeder implements CommandLineRunner {
     }
 
     private void verifyDemoAccounts() {
-        List.of("admin@olgax.com", "staff@olgax.com", "client@acme.com")
+        List.of("admin@olgax.com", "client@acme.com")
                 .forEach(email -> userRepository.findByEmailIgnoreCase(email).ifPresent(user -> {
                     if (!user.isEmailVerified()) {
                         user.setEmailVerified(true);
@@ -279,6 +283,13 @@ public class DemoDataSeeder implements CommandLineRunner {
         BigDecimal taxTotal = calculateTax(subtotal, discount);
         Invoice invoice = Invoice.create(organization, client, number, issueDate, dueDate);
         invoice.setStatus(status);
+        if (status != Invoice.InvoiceStatus.DRAFT && status != Invoice.InvoiceStatus.CANCELLED) {
+            invoice.setIssueSnapshot(InvoiceIssueSnapshot.capture(invoice));
+            invoice.setIssuedAt(issueDate.atStartOfDay());
+            if (client.getPortalUser() != null) {
+                invoice.setPublishedAt(invoice.getIssuedAt());
+            }
+        }
         invoice.setSubtotal(subtotal);
         invoice.setDiscountTotal(discount);
         invoice.setDiscountLabel(discount.signum() > 0 ? "Demo project discount" : null);
@@ -329,6 +340,7 @@ public class DemoDataSeeder implements CommandLineRunner {
         expense.setVendor(vendor);
         expense.setAmount(amount);
         expense.setExpenseDate(date);
+        expense.setPaidOn(date);
         expense.setCategory(category);
         expense.setRequiresManualCheck(requiresManualCheck);
         expense.setOcrConfidenceScore(confidence);

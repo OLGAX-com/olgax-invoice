@@ -1,18 +1,24 @@
+/**
+ * Password reset component/module.
+ * Purpose: Runs the three-step password reset flow: request a six-digit OTP, verify it, then set a new password.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/forgot-password, OTP verification, and password reset.
+ */
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
 
-type AccountRole = 'ADMIN' | 'STAFF' | 'CLIENT'
+type AccountRole = 'ADMIN' | 'CLIENT' | 'MANAGER'
 type ResetStep = 1 | 2 | 3
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
   const initialRole = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('role')
-  const [role] = useState<AccountRole>(
-    initialRole === 'STAFF' || initialRole === 'CLIENT' ? initialRole : 'ADMIN',
-  )
+  const role: AccountRole = initialRole === 'CLIENT' || initialRole === 'MANAGER' ? initialRole : 'ADMIN'
+  // Reset transitions are: request OTP, verify OTP, then set and confirm a new password.
   const [step, setStep] = useState<ResetStep>(1)
+  // The six-digit OTP uses separate fields for paste, keyboard navigation, and accessible entry.
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''))
   const otpInputs = useRef<Array<HTMLInputElement | null>>([])
   const [newPassword, setNewPassword] = useState('')
@@ -95,7 +101,7 @@ export function ForgotPasswordPage() {
         newPassword,
       })
       setMessage(response.data.message)
-      window.location.hash = role === 'ADMIN' ? '/admin/login' : role === 'STAFF' ? '/staff/login' : '/portal/login'
+      window.location.hash = role === 'CLIENT' ? '/portal/login' : role === 'MANAGER' ? '/team/login' : '/admin/login'
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -135,7 +141,7 @@ export function ForgotPasswordPage() {
           </h1>
           <p className="mt-1 text-sm text-muted">
             {step === 1
-              ? `We will send a 6-digit OTP to your ${role.toLowerCase()} portal work email.`
+              ? 'We will send a 6-digit verification code to your email.'
               : step === 2
                 ? `Enter the 6-digit code sent to ${email}.`
                 : 'Choose a new password for your account.'}
@@ -144,9 +150,6 @@ export function ForgotPasswordPage() {
 
         {step === 1 && (
           <form className="space-y-4" onSubmit={requestOtp}>
-            <div className="rounded-input border border-border bg-canvas px-3.5 py-3 text-sm font-medium text-text">
-              {role} Portal
-            </div>
             <Input
               label="Work email"
               type="email"
@@ -272,12 +275,7 @@ export function ForgotPasswordPage() {
         )}
 
         <p className="mt-5 text-center text-sm text-muted">
-          <a
-            href={`#/${role === 'ADMIN' ? 'admin' : role === 'STAFF' ? 'staff' : 'portal'}/login`}
-            className="font-medium text-link hover:underline"
-          >
-            Back to sign in
-          </a>
+          <a href={role === 'CLIENT' ? '#/portal/login' : role === 'MANAGER' ? '#/team/login' : '#/admin/login'} className="font-medium text-link hover:underline">Back to sign in</a>
         </p>
       </section>
     </main>

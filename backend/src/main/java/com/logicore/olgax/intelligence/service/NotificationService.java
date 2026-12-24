@@ -24,12 +24,17 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
-import java.util.Map;
 
+/**
+ * Provides the notification service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class NotificationService {
 
@@ -41,6 +46,14 @@ public class NotificationService {
     private final NotificationAlertRepository alertRepository;
     private final ReminderRuleRepository reminderRuleRepository;
 
+/**
+ * Executes the notification service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param clientRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param alertRepository input supplied for the operation
+ * @param reminderRuleRepository input supplied for the operation
+ */
     public NotificationService(
             UserRepository userRepository,
             ClientRepository clientRepository,
@@ -54,6 +67,11 @@ public class NotificationService {
         this.reminderRuleRepository = reminderRuleRepository;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public NotificationCenterResponse list(String email) {
         User actor = getActor(email);
@@ -65,9 +83,9 @@ public class NotificationService {
             List<NotificationAlert> clientAlerts =
                     alertRepository.findAllByOrganizationIdAndClientIdOrderByCreatedAtDesc(
                             organizationId, client.getId());
-            unread = alertRepository.countByOrganizationIdAndClientIdAndIsReadFalse(
-                    organizationId, client.getId());
-            alerts = clientAlerts.stream().map(NotificationAlertDto::from).toList();
+            var visible = clientAlerts.stream().filter(NotificationAlert::isVisibleToClient).toList();
+            unread = visible.stream().filter(alert -> !alert.isRead()).count();
+            alerts = visible.stream().map(NotificationAlertDto::from).toList();
         } else {
             List<NotificationAlert> userAlerts =
                     alertRepository.findUserAlerts(organizationId, actor.getId());
@@ -77,6 +95,12 @@ public class NotificationService {
         return new NotificationCenterResponse(unread, alerts);
     }
 
+/**
+ * Executes the mark read operation for this service.
+ * @param email input supplied for the operation
+ * @param alertId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public NotificationAlertDto markRead(String email, Long alertId) {
         User actor = getActor(email);
@@ -86,6 +110,7 @@ public class NotificationService {
             Client client = getPortalClient(actor);
             alert = alertRepository.findByIdAndOrganizationIdAndClientId(
                             alertId, organizationId, client.getId())
+                    .filter(NotificationAlert::isVisibleToClient)
                     .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", alertId));
         } else {
             alert = alertRepository.findUserAlert(alertId, organizationId, actor.getId())
@@ -95,6 +120,12 @@ public class NotificationService {
         return NotificationAlertDto.from(alert);
     }
 
+/**
+ * Executes the save reminder rule operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ReminderRuleDto saveReminderRule(String email, ReminderRuleRequest request) {
         User actor = getActor(email);
@@ -115,6 +146,11 @@ public class NotificationService {
         return ReminderRuleDto.from(reminderRuleRepository.save(rule));
     }
 
+/**
+ * Executes the get reminder rule operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public ReminderRuleDto getReminderRule(String email) {
         User actor = getActor(email);
@@ -124,74 +160,52 @@ public class NotificationService {
                 .orElseGet(() -> new ReminderRuleDto(3, 1, 7, DEFAULT_MINIMUM_BALANCE, false));
     }
 
-    @Scheduled(cron = "0 0 9 * * *")
+/**
+ * Executes the check reminders operation for this service.
+ */
+    @Scheduled(cron = "0 */15 * * * *", zone = "UTC")
     @Transactional
     public void checkReminders() {
-        LocalDate today = LocalDate.now();
-        LocalDateTime dayStart = today.atStartOfDay();
         for (ReminderRule rule : reminderRuleRepository.findAllByEnabledTrue()) {
-            List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(
-                    rule.getOrganization().getId());
-            Map<Long, ReminderGroup> groups = new LinkedHashMap<>();
-            for (Invoice invoice : invoices) {
-                if (!isReminderEligible(invoice, rule.getMinimumBalance())) {
-                    continue;
-                }
-                long daysUntilDue = java.time.temporal.ChronoUnit.DAYS.between(today, invoice.getDueDate());
-                boolean upcoming = daysUntilDue == rule.getDaysBeforeDue();
-                long daysOverdue = -daysUntilDue;
-                boolean overdue = daysUntilDue < 0
-                        && daysOverdue >= rule.getFirstOverdueAfterDays()
-                        && (daysOverdue - rule.getFirstOverdueAfterDays()) % rule.getRepeatEveryDays() == 0;
-                if (upcoming || overdue) {
-                    ReminderGroup group = groups.computeIfAbsent(
-                            invoice.getClient().getId(),
-                            ignored -> new ReminderGroup(invoice.getClient(), upcoming));
-                    group.upcoming = group.upcoming && upcoming;
-                    group.invoices.add(invoice);
-                }
+            String timezone = rule.getOrganization().getTimezone();
+            var now = ZonedDateTime.now(timezone == null || timezone.isBlank()
+                    ? ZoneOffset.UTC : ZoneId.of(timezone));
+            if (now.getHour() != 9) {
+                continue;
             }
-            for (ReminderGroup group : groups.values()) {
-                boolean duplicateToday =
-                        alertRepository.existsByOrganizationIdAndClientIdAndTypeAndCreatedAtAfter(
-                                rule.getOrganization().getId(),
-                                group.client.getId(),
-                                NotificationAlert.AlertType.PAYMENT_REMINDER,
-                                dayStart);
-                if (duplicateToday) {
-                    continue;
-                }
-                BigDecimal balance = group.invoices.stream()
-                        .map(NotificationService::amountDue)
-                        .reduce(BigDecimal.ZERO, BigDecimal::add);
-                String title = group.upcoming ? "Upcoming invoice payment" : "Overdue invoice payment";
-                String details = group.invoices.stream()
-                        .map(invoice -> invoice.getInvoiceNumber() + " (" + amountDue(invoice).toPlainString()
-                                + ", due " + invoice.getDueDate() + ")")
-                        .reduce((first, second) -> first + "; " + second)
-                        .orElse("an outstanding invoice");
-                String message = "A balance of " + balance.toPlainString()
-                        + " remains due for " + details + ".";
-                alertRepository.save(NotificationAlert.create(
-                        rule.getOrganization(),
-                        null,
-                        group.client,
-                        NotificationAlert.AlertType.PAYMENT_REMINDER,
-                        title,
-                        message));
+            long organizationId = rule.getOrganization().getId();
+            for (Long invoiceId : invoiceRepository.findOutstandingInvoiceIds(organizationId, List.of(
+                    Invoice.InvoiceStatus.SENT, Invoice.InvoiceStatus.PARTIALLY_PAID, Invoice.InvoiceStatus.OVERDUE))) {
+                invoiceRepository.findForPaymentByIdAndOrganizationId(invoiceId, organizationId)
+                        .ifPresent(invoice -> createReminder(rule, invoice, now.toLocalDate()));
             }
         }
     }
 
-    private boolean isReminderEligible(Invoice invoice, BigDecimal minimumBalance) {
-        return (invoice.getStatus() == Invoice.InvoiceStatus.SENT
-                    || invoice.getStatus() == Invoice.InvoiceStatus.PARTIALLY_PAID
-                    || invoice.getStatus() == Invoice.InvoiceStatus.OVERDUE)
-                && amountDue(invoice).compareTo(minimumBalance) >= 0;
-    }
-
-    private static BigDecimal amountDue(Invoice invoice) {
-        return invoice.getGrandTotal().subtract(invoice.getAmountPaid()).max(BigDecimal.ZERO);
+    private void createReminder(ReminderRule rule, Invoice invoice, LocalDate today) {
+        if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
+                || invoice.outstanding().signum() <= 0 || invoice.outstanding().compareTo(rule.getMinimumBalance()) < 0) {
+            return;
+        }
+        long daysUntilDue = ChronoUnit.DAYS.between(today, invoice.getDueDate());
+        long daysOverdue = -daysUntilDue;
+        boolean upcoming = daysUntilDue == rule.getDaysBeforeDue();
+        boolean overdue = daysOverdue > 0 && daysOverdue >= rule.getFirstOverdueAfterDays()
+                && (daysOverdue - rule.getFirstOverdueAfterDays()) % rule.getRepeatEveryDays() == 0;
+        var type = NotificationAlert.AlertType.PAYMENT_REMINDER;
+        if ((!upcoming && !overdue) || alertRepository.existsByInvoiceIdAndReminderDateAndType(invoice.getId(), today, type)) {
+            return;
+        }
+        Client client = invoice.getClient();
+        boolean portalRecipient = invoice.isVisibleInPortal() && client.getPortalUser() != null
+                && client.getPortalUser().isEnabled();
+        var alert = NotificationAlert.create(rule.getOrganization(), null, portalRecipient ? client : null, type,
+                overdue ? "Overdue invoice payment" : "Upcoming invoice payment",
+                invoice.getInvoiceNumber() + " has " + invoice.outstanding().toPlainString()
+                        + " " + invoice.documentDetails().getIssuedCurrency() + " due on " + invoice.getDueDate() + ".");
+        alert.setInvoice(invoice);
+        alert.setReminderDate(today);
+        alertRepository.save(alert);
     }
 
     private Client getPortalClient(User actor) {
@@ -209,17 +223,6 @@ public class NotificationService {
         if (actor.getRole() != RoleType.ADMIN && actor.getRole() != RoleType.MANAGER) {
             throw new ResponseStatusException(
                     HttpStatus.FORBIDDEN, "Only organization admins and managers can configure reminders");
-        }
-    }
-
-    private static class ReminderGroup {
-        private final Client client;
-        private final List<Invoice> invoices = new ArrayList<>();
-        private boolean upcoming;
-
-        private ReminderGroup(Client client, boolean upcoming) {
-            this.client = client;
-            this.upcoming = upcoming;
         }
     }
 }

@@ -8,6 +8,14 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Collection;
 
+/**
+ * Spring Data repository for User Repository, providing persistence and lookup operations for Module 1 records.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCaseAndRole(String email, RoleType role);
 
@@ -16,6 +24,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
     default Optional<User> findByEmailIgnoreCase(String emailOrIdentity) {
         if (emailOrIdentity == null) {
             return Optional.empty();
+        }
+        if (emailOrIdentity.startsWith("user:")) {
+            try {
+                return findById(Long.parseLong(emailOrIdentity.substring("user:".length())));
+            } catch (NumberFormatException exception) {
+                return Optional.empty();
+            }
         }
         int separator = emailOrIdentity.lastIndexOf(':');
         if (separator > 0) {
@@ -33,9 +48,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     private static int rolePriority(RoleType role) {
         return switch (role) {
             case ADMIN -> 0;
-            case STAFF -> 1;
-            case MANAGER -> 2;
-            case CLIENT -> 3;
+            case MANAGER -> 1;
+            case CLIENT -> 2;
         };
     }
 

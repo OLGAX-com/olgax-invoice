@@ -1,3 +1,8 @@
+/**
+ * Pricing Catalog Page component/module.
+ * Props are declared by the component types in this module.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, EmptyState, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'

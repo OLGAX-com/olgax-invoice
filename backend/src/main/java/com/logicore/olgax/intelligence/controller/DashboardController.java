@@ -11,9 +11,14 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+/**
+ * Provides the dashboard controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api")
-@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public class DashboardController {
 
     private final DashboardService dashboardService;

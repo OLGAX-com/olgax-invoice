@@ -1,3 +1,9 @@
+/**
+ * Login component/module.
+ * Purpose: Collects credentials and optional account context, submits authentication requests, and transitions to the application or security challenge.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/login and related session endpoints.
+ */
 import { useState, type FormEvent } from 'react'
 import { Badge, Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
@@ -6,25 +12,8 @@ import api from '../../../lib/axios'
 import { FaceVerificationModal } from '../components/FaceVerificationModal'
 import { errorMessage, getDeviceFingerprint } from '../utils'
 
-export type PortalRole = 'ADMIN' | 'STAFF' | 'CLIENT'
-
 interface LoginPageProps {
-  portalRole: PortalRole
-}
-
-const portalContent: Record<PortalRole, { title: string; description: string }> = {
-  ADMIN: {
-    title: 'Admin Portal Sign In',
-    description: 'Manage your organization, financial operations, and security.',
-  },
-  STAFF: {
-    title: 'Staff Portal Sign In',
-    description: 'Access your operational billing and collections workspace.',
-  },
-  CLIENT: {
-    title: 'Client Portal Sign In',
-    description: 'View invoices, make payments, and use the billing assistant.',
-  },
+  portalRole: 'ADMIN' | 'CLIENT' | 'MANAGER'
 }
 
 export function LoginPage({ portalRole }: LoginPageProps) {
@@ -60,7 +49,7 @@ export function LoginPage({ portalRole }: LoginPageProps) {
     } catch (requestError) {
       const message = errorMessage(requestError)
       setError(message)
-      setRequiresEmailVerification(message.includes(
+      setRequiresEmailVerification(portalRole === 'ADMIN' && message.includes(
         'Please verify your email address with the OTP sent to your inbox before logging in.',
       ))
     } finally {
@@ -71,15 +60,18 @@ export function LoginPage({ portalRole }: LoginPageProps) {
   const completeFaceLogin = (response?: AuthResponse) => {
     if (response) setSession(response)
   }
+  const portalName = { ADMIN: 'Admin portal', MANAGER: 'Team portal', CLIENT: 'Client portal' }[portalRole]
+  const description = portalRole === 'CLIENT'
+    ? 'Sign in to view your invoices and payments'
+    : 'Sign in to your organization'
 
   return (
     <main className="min-h-screen bg-canvas flex items-center justify-center p-5">
       <section className="w-full max-w-md rounded-card border border-border bg-surface p-8 shadow-sm">
         <div className="mb-7">
           <img src="/olgax-logo.png" alt="Olgax Logo" className="mb-4 h-8 w-8 object-contain rounded-input" />
-          <div className="mb-3"><Badge status="neutral" label={`${portalRole} PORTAL`} /></div>
-          <h1 className="text-2xl font-bold text-text">{portalContent[portalRole].title}</h1>
-          <p className="mt-1 text-sm text-muted">{portalContent[portalRole].description}</p>
+          <h1 className="text-2xl font-bold text-text">{portalName}</h1>
+          <p className="mt-1 text-sm text-muted">{description}</p>
         </div>
         <form className="space-y-4" onSubmit={submit}>
           <Input label="Work email" type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} />
@@ -101,11 +93,11 @@ export function LoginPage({ portalRole }: LoginPageProps) {
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
           <a href={`#/forgot-password?role=${portalRole}`} className="hover:underline">Forgot password?</a>
+          {portalRole === 'CLIENT' && <a href="#/portal/register" className="font-semibold hover:underline">New client? Create a client account</a>}
           {portalRole === 'ADMIN' && <a href="#/register" className="hover:underline">Create organization</a>}
+          {portalRole === 'ADMIN' && <a href="#/team/login" className="hover:underline">Team sign-in</a>}
         </div>
-        <div className="mt-5 border-t border-border pt-5 text-center text-sm text-link">
-          <a href="#/" className="hover:underline">← Switch Portal</a>
-        </div>
+        <a href="#/" className="mt-5 inline-block text-sm text-link hover:underline">← Back to Portal Selection</a>
       </section>
       <FaceVerificationModal
         open={faceOpen}

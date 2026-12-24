@@ -1,3 +1,9 @@
+/**
+ * Organization registration component/module.
+ * Purpose: Collects administrator registration data and submits organization/account creation requests.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth/register.
+ */
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type FormEvent } from 'react'
 import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'

@@ -1,0 +1,1 @@
+ALTER TABLE clients ADD COLUMN active BIT NOT NULL DEFAULT b'1';

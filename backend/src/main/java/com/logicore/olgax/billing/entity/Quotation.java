@@ -1,5 +1,8 @@
 package com.logicore.olgax.billing.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+
 import com.logicore.olgax.auth.entity.Organization;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -24,10 +27,17 @@ import lombok.ToString;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the quotation entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "quotations")
 @Getter
 @Setter
@@ -49,6 +59,21 @@ public class Quotation {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "organization_id", nullable = false)
     private Organization organization;
+
+    private LocalDateTime acceptedAt;
+    private Long acceptedByUserId;
+
+    @Column(length = 500)
+    private String acceptanceEvidence;
+
+    private Long selectedTaxId;
+    private Long selectedDiscountId;
+
+    @Column(length = 3)
+    private String currency;
+
+    @Column(nullable = false, updatable = false)
+    private Long branchId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "client_id", nullable = false)
@@ -103,6 +128,7 @@ public class Quotation {
             LocalDate validUntil) {
         Quotation quotation = new Quotation();
         quotation.organization = organization;
+        quotation.currency = organization.getCurrency();
         quotation.client = client;
         quotation.quotationNumber = quotationNumber;
         quotation.issueDate = issueDate;
@@ -113,6 +139,9 @@ public class Quotation {
 
     @PrePersist
     private void setDefaults() {
+        if (branchId == null) {
+            branchId = BranchScope.branchForInsert();
+        }
         if (issueDate == null) {
             issueDate = LocalDate.now();
         }

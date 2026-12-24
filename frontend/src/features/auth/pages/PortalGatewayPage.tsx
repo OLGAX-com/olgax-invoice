@@ -1,56 +1,93 @@
-import { Button, SectionHeading } from '../../../components/ui'
+/**
+ * Portal gateway component/module.
+ * Purpose: Routes portal users into the appropriate authenticated destination and preserves the account role selected for entry.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth and portal routes.
+ */
+const adminFeatures = [
+  'Invoices & quotations',
+  'OCR expense tracking',
+  '90-day AI cash-flow forecast',
+]
 
-const portals = [
-  {
-    role: 'ADMIN',
-    title: 'Admin Portal',
-    description: 'Full organization control, security audit, AI cash-flow forecasting, and financial reports.',
-    path: '/admin/login',
-    action: 'Enter Admin Portal',
-  },
-  {
-    role: 'STAFF',
-    title: 'Staff Portal',
-    description: 'Manage clients, quotations, invoices, payment collection, and OCR expense receipts.',
-    path: '/staff/login',
-    action: 'Enter Staff Portal',
-  },
-  {
-    role: 'CLIENT',
-    title: 'Client Portal',
-    description: 'View your invoices, pay online securely, download PDFs, and ask the AI Billing Assistant.',
-    path: '/portal/login',
-    action: 'Enter Client Portal',
-  },
-] as const
+const clientFeatures = [
+  'View published invoices & PDFs',
+  'Secure online payments',
+  'AI billing assistant',
+]
 
 export function PortalGatewayPage() {
   return (
-    <main className="min-h-screen bg-canvas px-5 py-10 sm:px-8 sm:py-16">
-      <div className="mx-auto max-w-6xl">
-        <div className="mb-10 flex flex-col items-center text-center">
-          <img src="/olgax-logo.png" alt="Olgax Logo" className="mb-5 h-12 w-12 rounded-input object-contain" />
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-link">Olgax Invoice</p>
-          <h1 className="text-3xl font-bold text-text sm:text-4xl">Choose your portal</h1>
-          <p className="mt-3 max-w-2xl text-sm text-muted sm:text-base">
-            Select the workspace that matches your account. Access is restricted to your assigned role.
+    <main className="min-h-screen bg-canvas px-5 py-12 text-text sm:py-16">
+      <div className="mx-auto max-w-5xl">
+        <header className="mb-12 text-center">
+          <img
+            src="/olgax-logo.png"
+            alt="Olgax lightning logo"
+            className="mx-auto mb-5 h-14 w-14 object-contain"
+          />
+          <p className="text-xs font-bold uppercase tracking-[0.24em] text-primary">OLGAX</p>
+          <h1 className="mt-2 text-3xl font-bold tracking-tight text-primary sm:text-4xl">Olgax Invoice</h1>
+          <p className="mx-auto mt-3 max-w-2xl text-sm leading-6 text-muted sm:text-base">
+            Enterprise Billing, Payments &amp; Financial Intelligence Platform
           </p>
-        </div>
+        </header>
 
-        <div className="grid gap-5 lg:grid-cols-3">
-          {portals.map((portal) => (
-            <section
-              key={portal.role}
-              className="flex min-h-[280px] flex-col rounded-card border border-border bg-surface p-6 shadow-sm"
+        <section className="mx-auto grid max-w-4xl grid-cols-1 gap-8 md:grid-cols-2" aria-label="Choose a portal">
+          <article className="flex flex-col overflow-hidden rounded-2xl border border-border border-t-4 border-t-[#062356] bg-white p-8 shadow-[0_16px_45px_rgba(6,35,86,0.10)]">
+            <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-[#062356]/10 text-[#062356]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 20V8l8-4 8 4v12M8 20v-6h8v6M8 9h.01M12 9h.01M16 9h.01" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-primary">Business workspace</p>
+            <h2 className="mt-2 text-2xl font-bold text-[#062356]">Admin Portal</h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Run billing operations and get a clear view of your business finances.
+            </p>
+            <ul className="my-7 flex-1 space-y-3 text-sm text-text">
+              {adminFeatures.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <span className="mt-0.5 font-bold text-[#062356]" aria-hidden="true">✓</span>
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+            <a
+              href="#/admin/login"
+              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#062356] px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[#0A3278] focus:outline-none focus:ring-2 focus:ring-[#062356] focus:ring-offset-2"
             >
-              <SectionHeading title={portal.title} subtitle={`${portal.role} workspace`} />
-              <p className="mt-5 flex-1 text-sm leading-6 text-muted">{portal.description}</p>
-              <Button className="mt-6 w-full" onClick={() => { window.location.hash = portal.path }}>
-                {portal.action}
-              </Button>
-            </section>
-          ))}
-        </div>
+              Enter Admin Portal <span className="ml-2" aria-hidden="true">→</span>
+            </a>
+          </article>
+
+          <article className="flex flex-col overflow-hidden rounded-2xl border border-border border-t-4 border-t-[#FACC15] bg-white p-8 shadow-[0_16px_45px_rgba(6,35,86,0.10)]">
+            <div className="mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-[#FACC15]/25 text-[#062356]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" className="h-6 w-6" stroke="currentColor" strokeWidth="1.8">
+                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 1 4 17.5v-12ZM4 17.5A2.5 2.5 0 0 1 6.5 15H20M8 7h8M8 10h6" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </div>
+            <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#927000]">Customer access</p>
+            <h2 className="mt-2 text-2xl font-bold text-[#062356]">Client Portal</h2>
+            <p className="mt-2 text-sm leading-6 text-muted">
+              Access your published billing documents and payment information securely.
+            </p>
+            <ul className="my-7 flex-1 space-y-3 text-sm text-text">
+              {clientFeatures.map((feature) => (
+                <li key={feature} className="flex items-start gap-3">
+                  <span className="mt-0.5 font-bold text-[#927000]" aria-hidden="true">✓</span>
+                  <span>{feature}</span>
+                </li>
+              ))}
+            </ul>
+            <a
+              href="#/portal/login"
+              className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#FACC15] px-5 py-3 text-center text-sm font-semibold text-[#062356] transition-colors hover:bg-[#EAB308] focus:outline-none focus:ring-2 focus:ring-[#062356] focus:ring-offset-2"
+            >
+              Enter Client Portal <span className="ml-2" aria-hidden="true">→</span>
+            </a>
+          </article>
+        </section>
       </div>
     </main>
   )

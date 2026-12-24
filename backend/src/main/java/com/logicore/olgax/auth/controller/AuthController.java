@@ -8,6 +8,7 @@ import com.logicore.olgax.auth.dto.PasswordResetRequest;
 import com.logicore.olgax.auth.dto.RegistrationResponse;
 import com.logicore.olgax.auth.dto.ResendOtpRequest;
 import com.logicore.olgax.auth.dto.RegisterRequest;
+import com.logicore.olgax.auth.dto.RegisterClientRequest;
 import com.logicore.olgax.auth.dto.UserProfileUpdateRequest;
 import com.logicore.olgax.auth.dto.UserResponse;
 import com.logicore.olgax.auth.dto.VerifyEmailOtpRequest;
@@ -25,6 +26,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
+/**
+ * HTTP entry point for Auth Controller; exposes protected Module 1 workflows and enforces the authentication or authorization boundary.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
@@ -38,6 +47,11 @@ public class AuthController {
     @PostMapping("/register")
     public RegistrationResponse register(@Valid @RequestBody RegisterRequest request) {
         return authService.register(request);
+    }
+
+    @PostMapping("/register-client")
+    public RegistrationResponse registerClient(@Valid @RequestBody RegisterClientRequest request) {
+        return authService.registerClient(request);
     }
 
     @PostMapping("/verify-email-otp")
@@ -87,6 +101,17 @@ public class AuthController {
             Authentication authentication, @Valid @RequestBody ChangePasswordRequest request) {
         authService.changePassword(authentication.getName(), request);
         return ResponseEntity.ok(Map.of("message", "Your password has been updated."));
+    }
+
+    @PostMapping("/refresh")
+    public AuthResponse refresh(@RequestBody Map<String, String> request) {
+        return authService.refreshSession(request.get("refreshToken"));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@RequestBody Map<String, String> request) {
+        authService.logout(request.get("refreshToken"));
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/enroll-face")

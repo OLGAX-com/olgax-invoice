@@ -1,3 +1,8 @@
+/**
+ * Invoice Builder Page component/module.
+ * Props are declared by the component types in this module.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Button, Callout, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
@@ -46,7 +51,7 @@ interface InvoiceResponse {
 
 const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
-export function InvoiceBuilderPage() {
+export function InvoiceBuilderPage({ invoiceId }: { invoiceId?: number }) {
   const { user } = useAuth()
   const currency = user?.currency ?? 'USD'
   const [clients, setClients] = useState<Client[]>([])
@@ -63,7 +68,6 @@ export function InvoiceBuilderPage() {
   })
   const [discountId, setDiscountId] = useState('')
   const [taxId, setTaxId] = useState('')
-  const [applyEarlyPaymentDiscount, setApplyEarlyPaymentDiscount] = useState(false)
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<DraftLine[]>([emptyDraftLine()])
   const [recommendation, setRecommendation] = useState<Recommendation | null>(null)
@@ -71,6 +75,7 @@ export function InvoiceBuilderPage() {
   const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false)
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  const [draftLoaded, setDraftLoaded] = useState(!invoiceId)
 
   useEffect(() => {
     Promise.all([
@@ -78,15 +83,39 @@ export function InvoiceBuilderPage() {
       api.get<CatalogItem[]>('/pricing/items'),
       api.get<Discount[]>('/pricing/discounts'),
       api.get<Tax[]>('/pricing/taxes'),
+      invoiceId ? api.get<{
+        status: string; clientId: number; clientName: string; issueDate: string; dueDate: string; notes: string | null
+        selectedTaxId: number | null; selectedDiscountId: number | null
+        items: Array<{ pricingItemId: number | null; description: string; quantity: number; unitPrice: number }>
+      }>(`/invoices/${invoiceId}`) : Promise.resolve(null),
     ])
-      .then(([clientResponse, itemResponse, discountResponse, taxResponse]) => {
+      .then(([clientResponse, itemResponse, discountResponse, taxResponse, invoiceResponse]) => {
         setClients(clientResponse.data)
         setCatalog(itemResponse.data)
         setDiscounts(discountResponse.data)
         setTaxes(taxResponse.data)
+        if (invoiceResponse) {
+          const invoice = invoiceResponse.data
+          if (invoice.status !== 'DRAFT') {
+            setError('Only draft invoices can be edited.')
+            return
+          }
+          setClientId(invoice.clientId)
+          setSelectedClient(clientOption(invoice.clientName, invoice.clientId))
+          setIssueDate(invoice.issueDate)
+          setDueDate(invoice.dueDate)
+          setDiscountId(String(invoice.selectedDiscountId ?? ''))
+          setTaxId(String(invoice.selectedTaxId ?? ''))
+          setNotes(invoice.notes ?? '')
+          setLines(invoice.items.map((item) => ({
+            ...item, key: crypto.randomUUID(),
+            catalogItemName: itemResponse.data.find((entry) => entry.id === item.pricingItemId)?.name ?? '',
+          })))
+          setDraftLoaded(true)
+        }
       })
       .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
-  }, [])
+  }, [invoiceId])
 
   useEffect(() => {
     if (!clientId) return
@@ -112,9 +141,9 @@ export function InvoiceBuilderPage() {
           ? roundMoney(subtotal * selectedDiscount.value / 100)
           : 0
       case 'EARLY_PAYMENT':
-        return applyEarlyPaymentDiscount ? roundMoney(subtotal * selectedDiscount.value / 100) : 0
+        return 0
     }
-  }, [selectedDiscount, subtotal, quantity, applyEarlyPaymentDiscount])
+  }, [selectedDiscount, subtotal, quantity])
   const selectedTax = taxes.find((tax) => tax.id === Number(taxId)) ?? taxes.find((tax) => tax.isDefault)
   const taxable = Math.max(0, subtotal - discountTotal)
   const taxTotal = roundMoney(taxable * (selectedTax?.rate ?? 0) / 100)
@@ -129,19 +158,21 @@ export function InvoiceBuilderPage() {
     setError('')
     setIsLoading(true)
     try {
-      const { data } = await api.post<InvoiceResponse>('/invoices', {
+      const payload = {
         clientId,
         issueDate,
         dueDate,
         discountId: discountId ? Number(discountId) : null,
         taxId: taxId ? Number(taxId) : null,
-        applyEarlyPaymentDiscount,
         notes,
         overrideDuplicate,
         items: lines.map(({ pricingItemId, description, quantity: lineQuantity, unitPrice }) => ({
           pricingItemId, description, quantity: lineQuantity, unitPrice,
         })),
-      })
+      }
+      const { data } = invoiceId
+        ? await api.put<InvoiceResponse>(`/invoices/${invoiceId}`, payload)
+        : await api.post<InvoiceResponse>('/invoices', payload)
       if (data.duplicateWarning) {
         setDuplicate(data.matchingInvoiceNumber ?? 'an existing invoice')
         setDuplicateDialogOpen(true)
@@ -168,7 +199,7 @@ export function InvoiceBuilderPage() {
   return (
     <div className="space-y-6">
       <SectionHeading
-        title="Create invoice"
+        title={invoiceId ? 'Edit invoice draft' : 'Create invoice'}
         subtitle="Catalog prices, discounts, taxes, and totals are verified by the server."
         action={<Button variant="secondary" onClick={() => { window.location.hash = '/invoices' }}>Back to invoices</Button>}
       />
@@ -189,7 +220,6 @@ export function InvoiceBuilderPage() {
           <Input label="Due date" type="date" required value={dueDate} onChange={(event) => setDueDate(event.target.value)} />
           <Input label="Discount rule ID (optional)" type="number" min={1} list="invoice-discounts" value={discountId} onChange={(event) => setDiscountId(event.target.value)} />
           <Input label="Tax rule ID (blank uses default)" type="number" min={1} list="invoice-taxes" value={taxId} onChange={(event) => setTaxId(event.target.value)} />
-          <Input label="Apply early-payment incentive" type="checkbox" className="!h-4 !w-4 accent-primary" checked={applyEarlyPaymentDiscount} onChange={(event) => setApplyEarlyPaymentDiscount(event.target.checked)} />
         </section>
 
         {recommendation && recommendation.clientId === clientId && (
@@ -218,7 +248,7 @@ export function InvoiceBuilderPage() {
           <p className="flex justify-between"><span>{selectedTax?.name ?? 'Tax'}</span><strong>{money(taxTotal, currency)}</strong></p>
           <p className="flex justify-between border-t border-border pt-3 text-base"><span>Grand total</span><strong>{money(grandTotal, currency)}</strong></p>
         </section>
-        <Button type="submit" isLoading={isLoading} className="w-full md:w-auto">Create invoice</Button>
+        <Button type="submit" isLoading={isLoading} disabled={!draftLoaded} className="w-full md:w-auto">{invoiceId ? 'Save draft' : 'Create invoice'}</Button>
       </form>
 
       <DuplicateWarningModal

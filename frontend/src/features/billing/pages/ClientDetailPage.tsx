@@ -1,5 +1,10 @@
+/**
+ * Client Detail Page component/module.
+ * Props are declared by the component types in this module.
+ * API integration: communicates with backend services through the shared Axios client or API routes.
+ */
 import { useEffect, useState } from 'react'
-import { Badge, Button, DataTable, EmptyState, Feedback, MetricCard, SectionHeading } from '../../../components/ui'
+import { Badge, Button, DataTable, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../utils'
@@ -34,6 +39,19 @@ export function ClientDetailPage({ clientId }: { clientId: number }) {
   const [client, setClient] = useState<Client | null>(null)
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [error, setError] = useState('')
+  const [inviteLink, setInviteLink] = useState('')
+
+  const inviteClient = async () => {
+    if (!client?.email) return
+    try {
+      const { data } = await api.post<{ token: string }>('/org/invitations', {
+        clientId: client.id, email: client.email, fullName: client.name,
+      })
+      setInviteLink(`${window.location.origin}${window.location.pathname}#/accept-invitation?token=${data.token}`)
+    } catch (requestError) {
+      setError(billingErrorMessage(requestError))
+    }
+  }
 
   useEffect(() => {
     Promise.all([
@@ -67,6 +85,12 @@ export function ClientDetailPage({ clientId }: { clientId: number }) {
         <p><span className="font-semibold">Phone:</span> {client.phone ?? '—'}</p>
         <p><span className="font-semibold">Tax number:</span> {client.taxNo ?? '—'}</p>
         <p><span className="font-semibold">Portal:</span> {client.portalAccountEnabled ? 'Enabled' : 'Not enabled'}</p>
+        {user?.role === 'ADMIN' && client.email && !client.portalAccountEnabled && (
+          <div className="md:col-span-2 space-y-2">
+            <Button variant="secondary" onClick={() => void inviteClient()}>Create portal invitation</Button>
+            {inviteLink && <Input label="Invitation link (expires in 48 hours)" readOnly value={inviteLink} />}
+          </div>
+        )}
         <p><span className="font-semibold">Payment history:</span> <Badge status={client.latePaymentCount > 0 ? 'warning' : 'success'} label={client.latePaymentCount > 0 ? 'LATE PAYMENTS' : 'ON TIME'} /></p>
         <p className="md:col-span-2"><span className="font-semibold">Address:</span> {client.address ?? '—'}</p>
       </section>

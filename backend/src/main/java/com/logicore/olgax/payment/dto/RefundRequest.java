@@ -10,5 +10,9 @@ import java.math.BigDecimal;
 
 public record RefundRequest(
         @NotBlank @Size(max = 500) String reason,
-        @NotNull @DecimalMin("0.01") @Digits(integer = 15, fraction = 4) BigDecimal refundAmount) {
+        @NotNull @DecimalMin("0.01") @Digits(integer = 15, fraction = 4) BigDecimal refundAmount,
+        @Size(max = 80) String requestKey) {
+    public RefundRequest(String reason, BigDecimal refundAmount) {
+        this(reason, refundAmount, null);
+    }
 }

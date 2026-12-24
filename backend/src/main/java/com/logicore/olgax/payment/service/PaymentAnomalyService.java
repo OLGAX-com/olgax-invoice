@@ -11,6 +11,11 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Provides the payment anomaly service service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class PaymentAnomalyService {
 
@@ -20,6 +25,11 @@ public class PaymentAnomalyService {
     private final PaymentRepository paymentRepository;
     private final NotificationAlertRepository alertRepository;
 
+/**
+ * Executes the payment anomaly service operation for this service.
+ * @param paymentRepository input supplied for the operation
+ * @param alertRepository input supplied for the operation
+ */
     public PaymentAnomalyService(
             PaymentRepository paymentRepository,
             NotificationAlertRepository alertRepository) {
@@ -27,6 +37,11 @@ public class PaymentAnomalyService {
         this.alertRepository = alertRepository;
     }
 
+/**
+ * Executes the evaluate operation for this service.
+ * @param payment input supplied for the operation
+ * @return the operation result
+ */
     public List<String> evaluate(Payment payment) {
         List<String> reasons = new ArrayList<>();
         if (payment.getInvoice() == null) {
@@ -52,6 +67,7 @@ public class PaymentAnomalyService {
         }
 
         switch (payment.getInvoice().getStatus()) {
+            case DRAFT -> reasons.add("The linked invoice has not been issued");
             case PAID -> reasons.add("The linked invoice is already paid");
             case CANCELLED -> reasons.add("The linked invoice has been cancelled");
             default -> {
@@ -67,19 +83,32 @@ public class PaymentAnomalyService {
         return reasons;
     }
 
+/**
+ * Executes the hard stop reasons operation for this service.
+ * @param payment input supplied for the operation
+ * @return the operation result
+ */
     public List<String> hardStopReasons(Payment payment) {
         return evaluate(payment).stream()
                 .filter(reason -> !reason.startsWith("Transaction amount is unusually high"))
                 .toList();
     }
 
+/**
+ * Executes the create alert operation for this service.
+ * @param payment input supplied for the operation
+ * @param actor input supplied for the operation
+ * @param message input supplied for the operation
+ */
     public void createAlert(Payment payment, User actor, String message) {
-        alertRepository.save(NotificationAlert.create(
+        var alert = NotificationAlert.create(
                 payment.getOrganization(),
                 actor,
-                payment.getInvoice() == null ? null : payment.getInvoice().getClient(),
+                null,
                 NotificationAlert.AlertType.ANOMALY_ALERT,
                 "Payment anomaly detected",
-                message));
+                message);
+        alert.setInvoice(payment.getInvoice());
+        alertRepository.save(alert);
     }
 }

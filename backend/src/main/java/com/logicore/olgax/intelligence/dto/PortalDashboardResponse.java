@@ -9,5 +9,8 @@ public record PortalDashboardResponse(
         BigDecimal totalPaid,
         BigDecimal outstandingBalance,
         List<PortalInvoiceDto> invoices,
-        List<PortalPaymentDto> payments) {
+        List<PortalPaymentDto> payments,
+        boolean demoCheckoutEnabled,
+        List<CurrencyBalance> balances) {
+    public record CurrencyBalance(String currency, BigDecimal invoiced, BigDecimal paid, BigDecimal outstanding) {}
 }

@@ -1,5 +1,8 @@
 package com.logicore.olgax.payment.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+
 import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.billing.entity.Invoice;
 import jakarta.persistence.Column;
@@ -23,7 +26,13 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the payment entity for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "payments", indexes = {
         @Index(name = "idx_payment_org_reference", columnList = "organization_id,gateway_reference"),
         @Index(name = "idx_payment_org_anomaly_status", columnList = "organization_id,is_anomaly,status")
@@ -59,6 +68,15 @@ public class Payment {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invoice_id")
     private Invoice invoice;
+
+    @Column(nullable = false, updatable = false)
+    private Long branchId;
+
+    @Column(name = "parent_payment_id")
+    private Long parentPaymentId;
+
+    @Column(length = 80)
+    private String requestKey;
 
     @Column(nullable = false, precision = 19, scale = 4)
     private BigDecimal amount;
@@ -117,6 +135,9 @@ public class Payment {
         }
         if (status == null) {
             status = PaymentStatus.PENDING;
+        }
+        if (branchId == null) {
+            branchId = invoice == null ? 0L : invoice.getBranchId();
         }
     }
 }

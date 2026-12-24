@@ -2,6 +2,7 @@ package com.logicore.olgax.billing.service;
 
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.entity.InvoiceItem;
+import com.logicore.olgax.billing.entity.Quotation;
 import com.lowagie.text.Document;
 import com.lowagie.text.DocumentException;
 import com.lowagie.text.Font;
@@ -20,10 +21,54 @@ import java.math.BigDecimal;
 import java.util.Currency;
 import java.util.Locale;
 
+/**
+ * Provides the invoice pdf service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class InvoicePdfService {
 
+/**
+ * Executes the generate operation for this service.
+ * @param invoice input supplied for the operation
+ * @return the operation result
+ */
     public byte[] generate(Invoice invoice) {
+        return render(invoice, invoice.getStatus() == Invoice.InvoiceStatus.DRAFT ? "DRAFT INVOICE" : "INVOICE",
+                "Invoice", "Issue date: " + invoice.getIssueDate() + "     Due date: " + invoice.getDueDate());
+    }
+
+/**
+ * Executes the generate quotation operation for this service.
+ * @param quote input supplied for the operation
+ * @return the operation result
+ */
+    public byte[] generateQuotation(Quotation quote) {
+        var preview = Invoice.create(quote.getOrganization(), quote.getClient(), quote.getQuotationNumber(),
+                quote.getIssueDate(), quote.getValidUntil());
+        preview.setDraftCurrency(quote.getCurrency());
+        preview.setSubtotal(quote.getSubtotal());
+        preview.setDiscountTotal(quote.getDiscountTotal());
+        preview.setDiscountLabel(quote.getDiscountLabel());
+        preview.setTaxTotal(quote.getTaxTotal());
+        preview.setTaxLabel(quote.getTaxLabel());
+        preview.setTaxRate(quote.getTaxRate());
+        preview.setGrandTotal(quote.getGrandTotal());
+        preview.setNotes(quote.getNotes());
+        for (var item : quote.getItems()) {
+            preview.getItems().add(InvoiceItem.create(
+                    preview, item.getPricingItem(), item.getDescription(), item.getQuantity(), item.getUnitPrice()));
+        }
+        String title = quote.getStatus() == Quotation.QuotationStatus.DRAFT ? "DRAFT QUOTATION" : "QUOTATION";
+        String dates = "Issue date: " + quote.getIssueDate();
+        if (quote.getValidUntil() != null) {
+            dates += "     Valid until: " + quote.getValidUntil();
+        }
+        return render(preview, title, "Quotation", dates);
+    }
+
+    private byte[] render(Invoice invoice, String title, String documentLabel, String dates) {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         Document document = new Document(PageSize.A4, 42, 42, 46, 46);
         try {
@@ -33,22 +78,22 @@ public class InvoicePdfService {
             Font section = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 11, new Color(20, 43, 77));
             Font body = FontFactory.getFont(FontFactory.HELVETICA, 9, Color.DARK_GRAY);
             Font header = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 9, Color.WHITE);
+            var details = invoice.documentDetails();
 
-            document.add(new Paragraph("INVOICE", heading));
-            document.add(new Paragraph(invoice.getOrganization().getName(), section));
-            addIfPresent(document, invoice.getOrganization().getAddress(), body);
-            addIfPresent(document, invoice.getOrganization().getEmail(), body);
-            addIfPresent(document, invoice.getOrganization().getTaxId(), body);
+            document.add(new Paragraph(title, heading));
+            document.add(new Paragraph(details.getIssuerName(), section));
+            addIfPresent(document, details.getIssuerAddress(), body);
+            addIfPresent(document, details.getIssuerEmail(), body);
+            addIfPresent(document, details.getIssuerTaxId(), body);
             document.add(new Paragraph(" "));
-            document.add(new Paragraph("Invoice " + invoice.getInvoiceNumber(), section));
-            document.add(new Paragraph(
-                    "Issue date: " + invoice.getIssueDate() + "     Due date: " + invoice.getDueDate(), body));
+            document.add(new Paragraph(documentLabel + " " + invoice.getInvoiceNumber(), section));
+            document.add(new Paragraph(dates, body));
             document.add(new Paragraph(" "));
             document.add(new Paragraph("Bill to", section));
-            document.add(new Paragraph(invoice.getClient().getName(), body));
-            addIfPresent(document, invoice.getClient().getEmail(), body);
-            addIfPresent(document, invoice.getClient().getAddress(), body);
-            addIfPresent(document, invoice.getClient().getTaxNo(), body);
+            document.add(new Paragraph(details.getBilledName(), body));
+            addIfPresent(document, details.getBilledEmail(), body);
+            addIfPresent(document, details.getBilledAddress(), body);
+            addIfPresent(document, details.getBilledTaxNo(), body);
             document.add(new Paragraph(" "));
 
             PdfPTable table = new PdfPTable(new float[] { 5.2f, 1.1f, 1.7f, 1.8f });
@@ -90,11 +135,10 @@ public class InvoicePdfService {
                 document.add(new Paragraph("Notes", section));
                 document.add(new Paragraph(invoice.getNotes(), body));
             }
-            if (invoice.getOrganization().getBankDetails() != null
-                    && !invoice.getOrganization().getBankDetails().isBlank()) {
+            if (details.getIssuerBankDetails() != null && !details.getIssuerBankDetails().isBlank()) {
                 document.add(new Paragraph(" "));
                 document.add(new Paragraph("Payment details", section));
-                document.add(new Paragraph(invoice.getOrganization().getBankDetails(), body));
+                document.add(new Paragraph(details.getIssuerBankDetails(), body));
             }
             document.close();
             return output.toByteArray();
@@ -132,7 +176,7 @@ public class InvoicePdfService {
     }
 
     private String money(Invoice invoice, BigDecimal amount) {
-        String currencyCode = invoice.getOrganization().getCurrency();
+        String currencyCode = invoice.documentDetails().getIssuedCurrency();
         if (currencyCode == null || currencyCode.length() != 3) {
             return amount.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString();
         }

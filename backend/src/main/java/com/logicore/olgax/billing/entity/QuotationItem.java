@@ -1,5 +1,8 @@
 package com.logicore.olgax.billing.entity;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.hibernate.annotations.Filter;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -16,7 +19,13 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Provides the quotation item entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
+@Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "quotation_items")
 @Getter
 @Setter

@@ -1,6 +1,5 @@
 package com.logicore.olgax.billing.service;
 
-import com.logicore.olgax.auth.entity.RoleType;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.auth.service.AuditLogService;
@@ -12,7 +11,6 @@ import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -20,35 +18,55 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.List;
 
+/**
+ * Provides the client service service for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class ClientService {
 
     private final ClientRepository clientRepository;
     private final InvoiceRepository invoiceRepository;
     private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
     private final AuditLogService auditLogService;
 
+/**
+ * Executes the client service operation for this service.
+ * @param clientRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param userRepository input supplied for the operation
+ * @param auditLogService input supplied for the operation
+ */
     public ClientService(
             ClientRepository clientRepository,
             InvoiceRepository invoiceRepository,
             UserRepository userRepository,
-            PasswordEncoder passwordEncoder,
             AuditLogService auditLogService) {
         this.clientRepository = clientRepository;
         this.invoiceRepository = invoiceRepository;
         this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
         this.auditLogService = auditLogService;
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<ClientResponse> list(String email) {
         User actor = getActor(email);
         return clientRepository.findAllByOrganizationIdOrderByNameAsc(actor.getOrganization().getId())
-                .stream().map(this::response).toList();
+                .stream().filter(Client::isActive).map(this::response).toList();
     }
 
+/**
+ * Executes the list operation for this service.
+ * @param email input supplied for the operation
+ * @param search input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public List<ClientResponse> list(String email, String search) {
         List<ClientResponse> clients = list(email);
@@ -62,16 +80,29 @@ public class ClientService {
                 .toList();
     }
 
+/**
+ * Executes the get operation for this service.
+ * @param email input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public ClientResponse get(String email, Long clientId) {
         Client client = getClient(getActor(email).getOrganization().getId(), clientId);
         return response(client);
     }
 
+/**
+ * Executes the create operation for this service.
+ * @param email input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ClientResponse create(String email, ClientRequest request, String ipAddress) {
         User actor = getActor(email);
-        ensureClientEmailAvailable(actor, request.email(), null, null);
+        ensureClientEmailAvailable(actor, request.email(), null);
         Client client = Client.create(
                 actor.getOrganization(),
                 request.name().trim(),
@@ -79,7 +110,7 @@ public class ClientService {
                 normalize(request.phone()),
                 normalize(request.address()),
                 normalize(request.taxNo()));
-        attachPortalAccount(actor, client, request);
+        requireInvitation(request);
         Client saved = clientRepository.save(client);
         auditLogService.record(
                 "CLIENT_CREATED", actor, "Client", saved.getId().toString(),
@@ -87,84 +118,61 @@ public class ClientService {
         return response(saved);
     }
 
+/**
+ * Executes the update operation for this service.
+ * @param email input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @param request input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public ClientResponse update(String email, Long clientId, ClientRequest request, String ipAddress) {
         User actor = getActor(email);
         Client client = getClient(actor.getOrganization().getId(), clientId);
-        ensureClientEmailAvailable(actor, request.email(), client.getPortalUser(), clientId);
-        if (client.getPortalUser() != null && (request.email() == null || request.email().isBlank())) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Portal users must retain an email address");
-        }
+        ensureClientEmailAvailable(actor, request.email(), clientId);
         client.setName(request.name().trim());
         client.setEmail(normalize(request.email()));
         client.setPhone(normalize(request.phone()));
         client.setAddress(normalize(request.address()));
         client.setTaxNo(normalize(request.taxNo()));
-        if (client.getPortalUser() != null) {
-            client.getPortalUser().setEmail(client.getEmail());
-            client.getPortalUser().setFullName(client.getName());
-        }
-        attachPortalAccount(actor, client, request);
+        requireInvitation(request);
         auditLogService.record(
                 "CLIENT_UPDATED", actor, "Client", client.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
         return response(client);
     }
 
+/**
+ * Executes the delete operation for this service.
+ * @param email input supplied for the operation
+ * @param clientId input supplied for the operation
+ * @param ipAddress input supplied for the operation
+ */
     @Transactional
     public void delete(String email, Long clientId, String ipAddress) {
         User actor = getActor(email);
         Client client = getClient(actor.getOrganization().getId(), clientId);
-        if (invoiceRepository.existsByOrganizationIdAndClientId(actor.getOrganization().getId(), clientId)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Clients with invoice history cannot be deleted");
-        }
+        client.setActive(false);
         if (client.getPortalUser() != null) {
             client.getPortalUser().setStatus(User.UserStatus.LOCKED);
             userRepository.save(client.getPortalUser());
-            client.setPortalUser(null);
         }
         auditLogService.record(
-                "CLIENT_DELETED", actor, "Client", client.getId().toString(),
+                "CLIENT_ARCHIVED", actor, "Client", client.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
-        clientRepository.delete(client);
     }
 
-    private void attachPortalAccount(User actor, Client client, ClientRequest request) {
-        if (!request.createPortalAccount()) {
-            return;
+    private void requireInvitation(ClientRequest request) {
+        if (request.createPortalAccount()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Create a portal invitation from the client profile");
         }
-        if (client.getPortalUser() != null) {
-            return;
-        }
-        if (client.getEmail() == null || request.portalPassword() == null || request.portalPassword().isBlank()) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_REQUEST, "An email and 12-character portal password are required for portal access");
-        }
-        if (userRepository.existsByEmailIgnoreCaseAndRole(client.getEmail(), RoleType.CLIENT)) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "A client portal account already uses this email");
-        }
-        User portalUser = User.create(
-                actor.getOrganization(),
-                client.getName(),
-                client.getEmail(),
-                passwordEncoder.encode(request.portalPassword()),
-                client.getPhone(),
-                RoleType.CLIENT);
-        portalUser.setEmailVerified(true);
-        client.setPortalUser(userRepository.save(portalUser));
     }
 
     private void ensureClientEmailAvailable(
-            User actor, String email, User currentPortalUser, Long currentClientId) {
+            User actor, String email, Long currentClientId) {
         if (email == null || email.isBlank()) {
             return;
-        }
-        User matchingUser = userRepository.findByEmailIgnoreCaseAndRole(email.trim(), RoleType.CLIENT).orElse(null);
-        if (matchingUser != null && (currentPortalUser == null
-                || !matchingUser.getId().equals(currentPortalUser.getId()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A client portal account already uses this email");
         }
         if (clientRepository.existsByEmailIgnoreCaseAndOrganizationId(
                 email.trim(), actor.getOrganization().getId())) {

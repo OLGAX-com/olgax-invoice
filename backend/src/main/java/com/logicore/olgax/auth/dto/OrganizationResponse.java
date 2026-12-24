@@ -2,6 +2,14 @@ package com.logicore.olgax.auth.dto;
 
 import com.logicore.olgax.auth.entity.Organization;
 
+/**
+ * API data contract for Organization Response used in Module 1 authentication and organization-management flows.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public record OrganizationResponse(
         Long id,
         String name,
@@ -10,7 +18,8 @@ public record OrganizationResponse(
         String address,
         String taxId,
         String currency,
-        String bankDetails) {
+        String bankDetails,
+        String timezone) {
 
     public static OrganizationResponse from(Organization organization) {
         return new OrganizationResponse(
@@ -21,6 +30,7 @@ public record OrganizationResponse(
                 organization.getAddress(),
                 organization.getTaxId(),
                 organization.getCurrency(),
-                organization.getBankDetails());
+                organization.getBankDetails(),
+                organization.getTimezone());
     }
 }

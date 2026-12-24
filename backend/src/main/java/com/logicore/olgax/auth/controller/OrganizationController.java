@@ -1,7 +1,7 @@
 package com.logicore.olgax.auth.controller;
 
-import com.logicore.olgax.auth.dto.InviteUserRequest;
 import com.logicore.olgax.auth.dto.AuditSummaryResponse;
+import com.logicore.olgax.auth.dto.BranchResponse;
 import com.logicore.olgax.auth.dto.OrganizationResponse;
 import com.logicore.olgax.auth.dto.OrganizationUpdateRequest;
 import com.logicore.olgax.auth.dto.RoleUpdateRequest;
@@ -13,7 +13,6 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -22,6 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.util.List;
+
+/**
+ * HTTP entry point for Organization Controller; exposes protected Module 1 workflows and enforces the authentication or authorization boundary.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
 
 @RestController
 @RequestMapping("/api/org")
@@ -52,13 +59,9 @@ public class OrganizationController {
         return organizationService.getUsers(authentication.getName());
     }
 
-    @PostMapping("/users")
-    public UserResponse inviteUser(
-            Authentication authentication,
-            @Valid @RequestBody InviteUserRequest request,
-            HttpServletRequest servletRequest) {
-        return organizationService.inviteUser(
-                authentication.getName(), request, servletRequest.getRemoteAddr());
+    @GetMapping("/branches")
+    public List<BranchResponse> getBranches(Authentication authentication) {
+        return organizationService.getBranches(authentication.getName());
     }
 
     @PutMapping("/users/{id}/role")

@@ -9,6 +9,14 @@ import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDateTime;
 
+/**
+ * Spring Data repository for Audit Log Repository, providing persistence and lookup operations for Module 1 records.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 public interface AuditLogRepository extends JpaRepository<AuditLog, Long> {
     @Query("""
             select log from AuditLog log

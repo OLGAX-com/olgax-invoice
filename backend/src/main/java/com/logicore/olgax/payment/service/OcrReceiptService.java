@@ -1,5 +1,7 @@
 package com.logicore.olgax.payment.service;
 
+import com.logicore.olgax.common.security.BranchScope;
+import org.springframework.jdbc.core.JdbcTemplate;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
@@ -37,6 +39,11 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * Provides the ocr receipt service service for the Payment module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class OcrReceiptService {
 
@@ -54,21 +61,33 @@ public class OcrReceiptService {
 
     private final UserRepository userRepository;
     private final ExpenseRepository expenseRepository;
+    private final JdbcTemplate jdbc;
     private final Path receiptRoot;
     private final String tessdataPath;
 
+/**
+ * Executes the ocr receipt service operation for this service.
+ */
     public OcrReceiptService(
             UserRepository userRepository,
             ExpenseRepository expenseRepository,
+            JdbcTemplate jdbc,
             @Value("${app.uploads.receipts-directory:uploads/receipts}") String receiptsDirectory,
             @Value("${app.ocr.tessdata-path:}") String tessdataPath) {
         this.userRepository = userRepository;
         this.expenseRepository = expenseRepository;
+        this.jdbc = jdbc;
         this.receiptRoot = Path.of(receiptsDirectory).toAbsolutePath().normalize();
         this.tessdataPath = tessdataPath;
     }
 
-    @Transactional(readOnly = true)
+/**
+ * Executes the extract operation for this service.
+ * @param email input supplied for the operation
+ * @param upload input supplied for the operation
+ * @return the operation result
+ */
+    @Transactional
     public OcrExtractionResponse extract(String email, MultipartFile upload) {
         User actor = getActor(email);
         if (upload == null || upload.isEmpty()) {
@@ -89,6 +108,10 @@ public class OcrReceiptService {
 
         Long organizationId = actor.getOrganization().getId();
         String filename = UUID.randomUUID().toString().replace("-", "") + "." + extension;
+        if (BranchScope.current() != null) {
+            jdbc.update("INSERT INTO receipt_uploads (organization_id, branch_id, user_id, filename) VALUES (?, ?, ?, ?)",
+                    organizationId, BranchScope.branchForInsert(), actor.getId(), filename);
+        }
         Path organizationDirectory = receiptRoot.resolve(organizationId.toString()).normalize();
         Path target = organizationDirectory.resolve(filename).normalize();
         if (!organizationDirectory.startsWith(receiptRoot) || !target.startsWith(organizationDirectory)) {
@@ -123,10 +146,23 @@ public class OcrReceiptService {
                 ocrResult.text());
     }
 
+/**
+ * Executes the read receipt operation for this service.
+ * @param email input supplied for the operation
+ * @param organizationId input supplied for the operation
+ * @param filename input supplied for the operation
+ * @return the operation result
+ */
     @Transactional(readOnly = true)
     public ReceiptFile readReceipt(String email, Long organizationId, String filename) {
         User actor = getActor(email);
         if (!actor.getOrganization().getId().equals(organizationId) || !isValidFilename(filename)) {
+            throw new ResourceNotFoundException("Receipt", "filename", filename);
+        }
+        if (BranchScope.current() != null
+                && !expenseRepository.existsByOrganizationIdAndReceiptImageUrl(
+                        organizationId, receiptUrl(organizationId, filename))
+                && !ownsPendingUpload(actor, organizationId, filename, BranchScope.current().writeBranchId())) {
             throw new ResourceNotFoundException("Receipt", "filename", filename);
         }
         Path directory = receiptRoot.resolve(organizationId.toString()).normalize();
@@ -142,6 +178,11 @@ public class OcrReceiptService {
         }
     }
 
+/**
+ * Executes the delete receipt if unreferenced operation for this service.
+ * @param email input supplied for the operation
+ * @param receiptImageUrl input supplied for the operation
+ */
     @Transactional
     public void deleteReceiptIfUnreferenced(String email, String receiptImageUrl) {
         User actor = getActor(email);
@@ -149,8 +190,8 @@ public class OcrReceiptService {
         if (receiptPath == null || !receiptPath.organizationId().equals(actor.getOrganization().getId())) {
             return;
         }
-        boolean referenced = expenseRepository.existsByOrganizationIdAndReceiptImageUrl(
-                actor.getOrganization().getId(), receiptImageUrl);
+        boolean referenced = expenseRepository.countReceiptReferencesAcrossBranches(
+                actor.getOrganization().getId(), receiptImageUrl) > 0;
         if (referenced) return;
 
         Path directory = receiptRoot.resolve(receiptPath.organizationId().toString()).normalize();
@@ -165,17 +206,41 @@ public class OcrReceiptService {
         }
     }
 
-    public void validateReceiptUrl(Long organizationId, String receiptImageUrl) {
+/**
+ * Executes the validate receipt url operation for this service.
+ * @param actor input supplied for the operation
+ * @param branchId input supplied for the operation
+ * @param receiptImageUrl input supplied for the operation
+ */
+    public void validateReceiptUrl(User actor, Long branchId, String receiptImageUrl) {
+        Long organizationId = actor.getOrganization().getId();
         if (receiptImageUrl == null || receiptImageUrl.isBlank()) return;
         ReceiptPath receiptPath = parseReceiptUrl(receiptImageUrl);
         if (receiptPath == null || !receiptPath.organizationId().equals(organizationId)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Receipt URL must belong to this organization");
+        }
+        if (BranchScope.current() != null
+                && !expenseRepository.existsByOrganizationIdAndBranchIdAndReceiptImageUrl(
+                        organizationId, branchId, receiptImageUrl)
+                && !ownsPendingUpload(actor, organizationId, receiptPath.filename(), branchId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Receipt access is required in this branch");
         }
         Path directory = receiptRoot.resolve(organizationId.toString()).normalize();
         Path file = directory.resolve(receiptPath.filename()).normalize();
         if (!file.startsWith(directory) || !Files.isRegularFile(file)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Receipt image was not uploaded or is unavailable");
         }
+    }
+
+    private boolean ownsPendingUpload(User actor, Long organizationId, String filename, Long branchId) {
+        return branchId != null && Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM receipt_uploads
+                    WHERE organization_id = ? AND branch_id = ? AND user_id = ? AND filename = ?)
+                """, Boolean.class, organizationId, branchId, actor.getId(), filename));
+    }
+
+    private String receiptUrl(Long organizationId, String filename) {
+        return "/api/expenses/receipts/" + organizationId + "/" + filename;
     }
 
     private String validateImage(byte[] bytes) throws IOException {

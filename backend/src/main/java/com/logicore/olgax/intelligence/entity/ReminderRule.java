@@ -21,6 +21,11 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/**
+ * Provides the reminder rule entity for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "reminder_rules", uniqueConstraints = {
         @UniqueConstraint(name = "uk_reminder_rule_organization", columnNames = "organization_id")

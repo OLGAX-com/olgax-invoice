@@ -10,6 +10,7 @@ import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.data.domain.Page;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -24,9 +25,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
+/**
+ * Provides the invoice controller controller for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/invoices")
-@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
@@ -48,6 +54,18 @@ public class InvoiceController {
         return invoiceService.get(authentication.getName(), id);
     }
 
+    @GetMapping("/page")
+    public InvoicePage page(Authentication authentication,
+                            @RequestParam(required = false) Invoice.InvoiceStatus status,
+                            @RequestParam(required = false) String search,
+                            @RequestParam(defaultValue = "0") int page,
+                            @RequestParam(defaultValue = "25") int size) {
+        Page<InvoiceResponse> results = invoiceService.page(authentication.getName(), status, search, page, size);
+        return new InvoicePage(results.getContent(), results.getTotalPages(), results.getTotalElements());
+    }
+
+    public record InvoicePage(List<InvoiceResponse> content, int totalPages, long totalElements) {}
+
     @PostMapping
     public InvoiceResponse create(
             Authentication authentication,
@@ -67,14 +85,33 @@ public class InvoiceController {
 
     @DeleteMapping("/{id}")
     public InvoiceResponse cancel(
+            Authentication authentication, @PathVariable Long id,
+            @RequestParam(required = false) String reason, HttpServletRequest servletRequest) {
+        return invoiceService.cancel(authentication.getName(), id, reason, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/{id}/issue")
+    public InvoiceResponse issue(
             Authentication authentication, @PathVariable Long id, HttpServletRequest servletRequest) {
-        return invoiceService.cancel(authentication.getName(), id, servletRequest.getRemoteAddr());
+        return invoiceService.issue(authentication.getName(), id, servletRequest.getRemoteAddr());
     }
 
     @PostMapping("/{id}/send")
     public InvoiceResponse send(
             Authentication authentication, @PathVariable Long id, HttpServletRequest servletRequest) {
         return invoiceService.send(authentication.getName(), id, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/{id}/publish")
+    public InvoiceResponse publish(
+            Authentication authentication, @PathVariable Long id, HttpServletRequest servletRequest) {
+        return invoiceService.publish(authentication.getName(), id, servletRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/{id}/record-delivery")
+    public InvoiceResponse recordDelivery(
+            Authentication authentication, @PathVariable Long id, HttpServletRequest servletRequest) {
+        return invoiceService.recordDelivery(authentication.getName(), id, servletRequest.getRemoteAddr());
     }
 
     @GetMapping("/{id}/pdf")

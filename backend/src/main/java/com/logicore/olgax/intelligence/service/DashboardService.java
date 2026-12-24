@@ -20,8 +20,14 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 
+/**
+ * Provides the dashboard service service for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @Service
 public class DashboardService {
 
@@ -33,6 +39,14 @@ public class DashboardService {
     private final ExpenseRepository expenseRepository;
     private final ForecastingService forecastingService;
 
+/**
+ * Executes the dashboard service operation for this service.
+ * @param userRepository input supplied for the operation
+ * @param invoiceRepository input supplied for the operation
+ * @param paymentRepository input supplied for the operation
+ * @param expenseRepository input supplied for the operation
+ * @param forecastingService input supplied for the operation
+ */
     public DashboardService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -46,15 +60,28 @@ public class DashboardService {
         this.forecastingService = forecastingService;
     }
 
+/**
+ * Executes the summary operation for this service.
+ * @param email input supplied for the operation
+ * @return the operation result
+ */
     @Transactional
     public DashboardSummaryResponse summary(String email) {
         User actor = getActor(email);
         Long organizationId = actor.getOrganization().getId();
+        String currency = actor.getOrganization().getCurrency();
         LocalDate today = LocalDate.now();
         YearMonth currentMonth = YearMonth.from(today);
-        List<Payment> payments = paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId);
-        List<Expense> expenses = expenseRepository.findAllByOrganizationIdOrderByExpenseDateDesc(organizationId);
-        List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId);
+        List<Payment> payments = paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId).stream()
+                .filter(payment -> payment.getInvoice() != null
+                        && Objects.equals(currency, payment.getInvoice().documentDetails().getIssuedCurrency()))
+                .toList();
+        List<Expense> expenses = expenseRepository.findAllByOrganizationIdOrderByExpenseDateDesc(organizationId).stream()
+                .filter(expense -> expense.getPaidOn() != null && Objects.equals(currency, expense.getCurrency()))
+                .toList();
+        List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdOrderByIssueDateDesc(organizationId).stream()
+                .filter(invoice -> Objects.equals(currency, invoice.documentDetails().getIssuedCurrency()))
+                .toList();
 
         BigDecimal totalRevenue = settledNetRevenue(payments);
         BigDecimal currentRevenue = ZERO;
@@ -84,7 +111,7 @@ public class DashboardService {
 
         BigDecimal monthlyExpenses = ZERO;
         for (Expense expense : expenses) {
-            YearMonth month = YearMonth.from(expense.getExpenseDate());
+            YearMonth month = YearMonth.from(expense.getPaidOn());
             MonthlyValues values = trends.get(month);
             if (values != null) {
                 values.expense = values.expense.add(expense.getAmount());
@@ -151,7 +178,7 @@ public class DashboardService {
             }
         }
         for (Expense expense : expenses) {
-            if (!expense.getExpenseDate().isBefore(start) && !expense.getExpenseDate().isAfter(end)) {
+            if (!expense.getPaidOn().isBefore(start) && !expense.getPaidOn().isAfter(end)) {
                 historicalNet = historicalNet.subtract(expense.getAmount());
             }
         }

@@ -20,6 +20,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import java.util.List;
 import java.util.Arrays;
 
+/**
+ * Spring security configuration component for Security Config that governs JWT or protected API access.
+ *
+ * <p>Module context: Authentication, Security, Multi-Branch, Invitations &amp; Organization Management.</p>
+ *
+ * @author Olgax development team
+ */
+
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
@@ -46,14 +54,20 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(
                         SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/api/auth/register", "/api/auth/login",
+                        .requestMatchers("/api/auth/register", "/api/auth/register-client", "/api/auth/login",
                                 "/api/auth/verify-email-otp", "/api/auth/resend-otp",
                                 "/api/auth/verify-face", "/api/auth/forgot-password",
-                                "/api/auth/reset-password", "/api/payments/webhook/**",
+                                "/api/auth/verify-reset-otp", "/api/auth/reset-password",
+                                "/api/auth/refresh", "/api/auth/logout", "/api/auth/accept-invitation",
+                                "/api/auth/accept-invite",
+                                        "/api/payments/demo/webhook",
                                 "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**")
                         .permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        .requestMatchers("/api/org/**").hasAnyRole("ADMIN", "MANAGER")
                         .anyRequest().authenticated())
+                .exceptionHandling(errors -> errors.authenticationEntryPoint(
+                        (request, response, exception) -> response.sendError(401)))
                 .addFilterBefore(jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class);
         return http.build();
@@ -61,6 +75,7 @@ public class SecurityConfig {
 
     @Bean
     public PasswordEncoder passwordEncoder() {
+        // BCrypt adds a per-password salt and work factor, avoiding reversible/stored plaintext passwords.
         return new BCryptPasswordEncoder();
     }
 
@@ -69,7 +84,7 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
         configuration.setAllowedOrigins(allowedOrigins);
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Branch-Id"));
         configuration.setExposedHeaders(List.of("Authorization"));
         configuration.setAllowCredentials(true);
 

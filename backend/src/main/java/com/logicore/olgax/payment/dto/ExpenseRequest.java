@@ -21,5 +21,9 @@ public record ExpenseRequest(
         @DecimalMin("0.0") @DecimalMax("1.0") @Digits(integer = 1, fraction = 4) BigDecimal ocrConfidenceScore,
         boolean requiresManualCheck,
         boolean reviewed,
-        @Size(max = 10000) String notes) {
+        @Size(max = 10000) String notes,
+        Boolean paid,
+        @PastOrPresent LocalDate paidOn,
+        Long branchId,
+        String approvalStatus) {
 }

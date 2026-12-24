@@ -18,9 +18,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 
+/**
+ * Provides the report controller controller for the Intelligence module.
+ *
+ * @author Olgax development team
+ */
 @RestController
 @RequestMapping("/api/reports")
-@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER', 'STAFF')")
+@PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
 public class ReportController {
 
     private final ReportingService reportingService;
@@ -34,8 +39,9 @@ public class ReportController {
             Authentication authentication,
             @PathVariable ReportType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        return reportingService.generate(authentication.getName(), type, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long branchId) {
+        return reportingService.generate(authentication.getName(), type, from, to, branchId);
     }
 
     @GetMapping("/{type}/export-csv")
@@ -43,8 +49,9 @@ public class ReportController {
             Authentication authentication,
             @PathVariable ReportType type,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        FinancialReportResponse report = reportingService.generate(authentication.getName(), type, from, to);
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long branchId) {
+        FinancialReportResponse report = reportingService.generate(authentication.getName(), type, from, to, branchId);
         byte[] content = reportingService.exportCsv(report);
         return ResponseEntity.ok()
                 .contentType(new MediaType("text", "csv"))

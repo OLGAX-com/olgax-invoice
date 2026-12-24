@@ -1,9 +1,16 @@
+/**
+ * App component/module.
+ * This module has no dedicated props contract.
+ * API integration: no direct HTTP calls are made in this module.
+ */
 import { useEffect, useState } from 'react'
 import { AppShell } from './components/layout/AppShell'
 import { AuthProvider } from './context/AuthContext'
 import type { AuthUser } from './context/auth-context'
 import { useAuth } from './context/useAuth'
 import { ForgotPasswordPage } from './features/auth/pages/ForgotPasswordPage'
+import { AcceptInvitationPage } from './features/auth/pages/AcceptInvitationPage'
+import { ClientRegisterPage } from './features/auth/pages/ClientRegisterPage'
 import { LoginPage } from './features/auth/pages/LoginPage'
 import { OrganizationSettingsPage } from './features/auth/pages/OrganizationSettingsPage'
 import { PortalGatewayPage } from './features/auth/pages/PortalGatewayPage'
@@ -26,15 +33,7 @@ import { PaymentAnomaliesPage } from './features/payment/pages/PaymentAnomaliesP
 import { PaymentsPage } from './features/payment/pages/PaymentsPage'
 import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
 
-const publicPaths = [
-  '/',
-  '/login',
-  '/admin/login',
-  '/staff/login',
-  '/portal/login',
-  '/register',
-  '/forgot-password',
-]
+const publicPaths = ['/', '/login', '/admin/login', '/team/login', '/portal/login', '/portal/register', '/register', '/forgot-password', '/accept-invitation', '/accept-invite']
 const openPaths = [...publicPaths, '/design-system']
 
 const adminPaths = [
@@ -76,25 +75,6 @@ function currentPath() {
   return path || '/'
 }
 
-function homeForRole(role: AuthUser['role']) {
-  if (role === 'STAFF') return '/staff/dashboard'
-  if (role === 'CLIENT') return '/portal'
-  return '/admin/dashboard'
-}
-
-function loginForRole(role: AuthUser['role']) {
-  if (role === 'STAFF') return '/staff/login'
-  if (role === 'CLIENT') return '/portal/login'
-  return '/admin/login'
-}
-
-function isAllowedPath(role: AuthUser['role'], path: string) {
-  const isClientDetail = /^\/clients\/\d+$/.test(path)
-  if (role === 'ADMIN' || role === 'MANAGER') return adminPaths.includes(path) || isClientDetail
-  if (role === 'STAFF') return staffPaths.includes(path) || isClientDetail
-  return clientPaths.includes(path)
-}
-
 function Workspace() {
   const { user, logout } = useAuth()
   const [path, setPath] = useState(currentPath)
@@ -106,25 +86,21 @@ function Workspace() {
   }, [])
 
   useEffect(() => {
-    if (!user && !openPaths.includes(path)) {
-      window.location.hash = '/'
-      return
-    }
-    if (user && publicPaths.includes(path)) {
-      window.location.hash = homeForRole(user.role)
-      return
-    }
-    if (user && !isAllowedPath(user.role, path)) {
-      window.location.hash = homeForRole(user.role)
-    }
+    if (!user && !openPaths.includes(path)) window.location.hash = '/'
+    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/admin/dashboard'
+    if (user && path === '/dashboard') window.location.hash = '/admin/dashboard'
+    if (user?.role === 'CLIENT' && !clientPaths.includes(path)) window.location.hash = '/portal'
+    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/admin/dashboard'
   }, [path, user])
 
   if (!user) {
     if (path === '/design-system') return <DesignSystemSpecimen />
     if (path === '/register') return <RegisterPage />
     if (path === '/forgot-password') return <ForgotPasswordPage />
+    if (path === '/accept-invitation' || path === '/accept-invite') return <AcceptInvitationPage />
+    if (path === '/portal/register') return <ClientRegisterPage />
     if (path === '/admin/login') return <LoginPage portalRole="ADMIN" />
-    if (path === '/staff/login') return <LoginPage portalRole="STAFF" />
+    if (path === '/team/login') return <LoginPage portalRole="MANAGER" />
     if (path === '/portal/login') return <LoginPage portalRole="CLIENT" />
     return <PortalGatewayPage />
   }
@@ -134,14 +110,12 @@ function Workspace() {
   const navigate = (nextPath: string) => {
     window.location.hash = nextPath
   }
-
   const signOut = () => {
-    const destination = loginForRole(user.role)
+    const loginPath = user.role === 'CLIENT' ? '/portal/login' : user.role === 'MANAGER' ? '/team/login' : '/admin/login'
     logout()
-    window.location.hash = destination
+    window.location.hash = loginPath
   }
-
-  const adminMenus = [
+  const businessMenus = [
     { id: 'dashboard', label: 'Dashboard', path: '/admin/dashboard' },
     { id: 'clients', label: 'Clients', path: '/clients' },
     { id: 'pricing', label: 'Pricing catalog', path: '/pricing' },
@@ -158,6 +132,16 @@ function Workspace() {
     { id: 'profile', label: 'Profile', path: '/profile' },
     { id: 'logout', label: 'Sign out', path: '/logout' },
   ]
+  const visibleMenus = user.role === 'CLIENT'
+    ? [
+      { id: 'portal', label: 'Client portal', path: '/portal' },
+      { id: 'notifications', label: 'Notifications', path: '/notifications' },
+      { id: 'profile', label: 'Profile', path: '/profile' },
+      { id: 'logout', label: 'Sign out', path: '/logout' },
+    ]
+    : businessMenus.filter((item) => item.id !== 'audit' || user.role === 'ADMIN')
+  const clientDetail = path.match(/^\/clients\/(\d+)$/)
+  const invoiceEdit = path.match(/^\/invoices\/(\d+)\/edit$/)
 
   const staffMenus = [
     { id: 'dashboard', label: 'Dashboard', path: '/staff/dashboard' },
@@ -187,7 +171,7 @@ function Workspace() {
   const clientDetail = path.match(/^\/clients\/(\d+)$/)
   let page = <UserProfilePage />
   if (path === '/design-system') page = <DesignSystemSpecimen />
-  if (path === '/admin/dashboard' || path === '/dashboard' || path === '/staff/dashboard') page = <DashboardPage />
+  if (path === '/admin/dashboard' || path === '/dashboard') page = <DashboardPage />
   if (path === '/intelligence/forecast') page = <InsightsForecastPage />
   if (path === '/reports') page = <ReportsPage />
   if (path === '/notifications') page = <NotificationsPage />
@@ -200,30 +184,17 @@ function Workspace() {
   if (path === '/quotations') page = <QuotationsPage />
   if (path === '/invoices') page = <InvoicesPage />
   if (path === '/invoices/new') page = <InvoiceBuilderPage />
+  if (invoiceEdit) page = <InvoiceBuilderPage key={path} invoiceId={Number(invoiceEdit[1])} />
   if (path === '/payments') page = <PaymentsPage />
   if (path === '/payments/anomalies') page = <PaymentAnomaliesPage />
   if (path === '/expenses') page = <ExpensesPage />
 
   const activePath = clientDetail
     ? '/clients'
-    : path === '/invoices/new'
+    : path === '/invoices/new' || invoiceEdit
       ? '/invoices'
-      : path === '/dashboard'
-        ? '/admin/dashboard'
-        : path === '/organization'
-          ? '/settings/organization'
-          : path
-
-  return (
-    <AppShell
-      menus={visibleMenus}
-      activePath={activePath}
-      onNavigate={navigate}
-      onSignOut={signOut}
-    >
-      {page}
-    </AppShell>
-  )
+      : path
+  return <AppShell menus={visibleMenus} activePath={activePath} onNavigate={navigate} onSignOut={signOut}>{page}</AppShell>
 }
 
 function App() {

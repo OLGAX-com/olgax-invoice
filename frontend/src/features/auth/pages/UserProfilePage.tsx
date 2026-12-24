@@ -1,3 +1,9 @@
+/**
+ * User profile component/module.
+ * Purpose: Displays and updates the authenticated user's profile and account settings.
+ * Props/state: No dedicated props contract; state is local to this screen.
+ * Backend API: /auth profile endpoints.
+ */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, Feedback, Input, SectionHeading } from '../../../components/ui'
 import type { AuthUser } from '../../../context/auth-context'

@@ -20,6 +20,11 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
+/**
+ * Provides the client entity for the Billing module.
+ *
+ * @author Olgax development team
+ */
 @Entity
 @Table(name = "clients")
 @Getter
@@ -56,6 +61,9 @@ public class Client {
 
     @Column(nullable = false)
     private int latePaymentCount;
+
+    @Column(nullable = false)
+    private boolean active = true;
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
