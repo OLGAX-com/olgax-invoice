@@ -10,6 +10,7 @@ import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
 import { AiQueryAssistant } from '../components/AiQueryAssistant'
 import type { PortalDashboard } from '../types'
+import { ClientBankSlips } from '../../payment/components/ClientBankSlips'
 
 interface CheckoutResponse {
   gatewayReference: string
@@ -160,6 +161,8 @@ export function ClientPortalPage() {
               </DataTable>
               : <EmptyState title="No payments recorded" description="Payments against your invoices will appear here." />}
           </section>
+
+          <ClientBankSlips invoices={dashboard.invoices} />
 
           <AiQueryAssistant />
         </>
