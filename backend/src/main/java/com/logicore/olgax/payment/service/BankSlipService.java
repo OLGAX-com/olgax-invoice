@@ -18,7 +18,11 @@ import com.logicore.olgax.payment.entity.BankSlip;
 import com.logicore.olgax.payment.entity.Payment;
 import com.logicore.olgax.payment.repository.BankSlipRepository;
 
-import net.sourceforge.tess4j.Tesseract;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.concurrent.TimeUnit;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -58,6 +62,8 @@ public class BankSlipService {
     private final CurrentUserAccess currentUserAccess;
     private final PaymentService paymentService;
     private final String tessdataPath;
+    @Value("${app.ocr.executable:tesseract}")
+    private String ocrExecutable = "tesseract";
 
     public BankSlipService(
             BankSlipRepository bankSlipRepository,
@@ -134,7 +140,7 @@ public class BankSlipService {
         slip.setImageData(image.bytes());
         slip.setStatus(BankSlip.Status.PENDING);
 
-        //extractOcr(slip, image.image());
+        extractOcr(slip, image.image());
 
         return BankSlipResponse.from(
                 bankSlipRepository.save(slip));
@@ -483,34 +489,111 @@ public class BankSlipService {
             BankSlip slip,
             BufferedImage image) {
 
+        Path tempImage = null;
+        Path tempOutput = null;
+        Process process = null;
+
+        slip.setOcrRawText(null);
+        slip.setOcrConfidence(null);
+
         try {
-            Tesseract tesseract = new Tesseract();
+            tempImage = Files.createTempFile(
+                    "bank-slip-", ".png");
+
+            tempOutput = Files.createTempFile(
+                    "bank-slip-ocr-", ".txt");
+
+            if (!ImageIO.write(
+                    image, "png", tempImage.toFile())) {
+                return;
+            }
+
+            List<String> command = new ArrayList<>();
+
+            command.add(ocrExecutable);
+            command.add(tempImage.toString());
+            command.add("stdout");
+            command.add("-l");
+            command.add("eng");
+            command.add("--psm");
+            command.add("6");
 
             if (tessdataPath != null
                     && !tessdataPath.isBlank()) {
-                tesseract.setDatapath(tessdataPath);
+
+                command.add("--tessdata-dir");
+                command.add(tessdataPath);
             }
 
-            tesseract.setLanguage("eng");
+            process = new ProcessBuilder(command)
+                    .redirectOutput(tempOutput.toFile())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
 
-            String text = normalize(
-                    tesseract.doOCR(image));
+            boolean completed = process.waitFor(
+                    20, TimeUnit.SECONDS);
 
-            if (text != null) {
-                slip.setOcrRawText(
-                        text.substring(
-                                0,
-                                Math.min(text.length(), 10000)));
+            if (!completed) {
+                process.destroyForcibly();
+                return;
             }
 
-            // No measured OCR confidence is available.
-            slip.setOcrConfidence(null);
+            if (process.exitValue() != 0) {
+                return;
+            }
 
-        } catch (Exception | LinkageError exception) {
+            try (var reader = Files.newBufferedReader(
+                    tempOutput, StandardCharsets.UTF_8)) {
 
-            // Do not extract fake text from image bytes.
+                char[] buffer = new char[10000];
+                int count = 0;
+
+                while (count < buffer.length) {
+                    int n = reader.read(
+                            buffer, count, buffer.length - count);
+
+                    if (n == -1) {
+                        break;
+                    }
+
+                    count += n;
+                }
+                String text = normalize(
+                        new String(buffer, 0, count));
+
+                slip.setOcrRawText(text);
+            }
+
+        } catch (InterruptedException exception) {
+
+            Thread.currentThread().interrupt();
+
+        } catch (IOException | RuntimeException exception) {
+
+            // OCR failure must not prevent manual review.
             slip.setOcrRawText(null);
-            slip.setOcrConfidence(null);
+
+        } finally {
+
+            if (process != null && process.isAlive()) {
+                process.destroyForcibly();
+            }
+
+            if (tempImage != null) {
+                try {
+                    Files.deleteIfExists(tempImage);
+                } catch (IOException ignored) {
+                    // Temporary file cleanup failed.
+                }
+            }
+
+            if (tempOutput != null) {
+                try {
+                    Files.deleteIfExists(tempOutput);
+                } catch (IOException ignored) {
+                    // Temporary file cleanup failed.
+                }
+            }
         }
     }
 
