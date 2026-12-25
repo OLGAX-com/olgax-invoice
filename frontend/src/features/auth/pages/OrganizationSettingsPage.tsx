@@ -41,6 +41,7 @@ export function OrganizationSettingsPage() {
   const [inviteLink, setInviteLink] = useState('')
   const [branches, setBranches] = useState<Branch[]>([])
   const [branchName, setBranchName] = useState('')
+  const [branchCode, setBranchCode] = useState('')
   const [memberId, setMemberId] = useState<number | null>(null)
   const [assignment, setAssignment] = useState<number[]>([])
   const [error, setError] = useState('')
@@ -112,8 +113,9 @@ export function OrganizationSettingsPage() {
   const changeBranch = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     try {
-      await api.post('/org/branches', { name: branchName })
+      await api.post('/org/branches', { name: branchName, code: branchCode || null })
       setBranchName('')
+      setBranchCode('')
       await loadData()
       window.dispatchEvent(new Event('olgax-branches-changed'))
     } catch (requestError) {
@@ -141,7 +143,17 @@ export function OrganizationSettingsPage() {
     }
   }
 
-  const closeBranch = async (branch: Branch) => {
+  const updateBranchStatus = async (branch: Branch, active: boolean) => {
+    try {
+      await api.patch(`/org/branches/${branch.id}/status`, { active })
+      await loadData()
+      window.dispatchEvent(new Event('olgax-branches-changed'))
+    } catch (requestError) {
+      setError(errorMessage(requestError))
+    }
+  }
+
+  const deleteBranch = async (branch: Branch) => {
     try {
       await api.delete(`/org/branches/${branch.id}`)
       await loadData()
@@ -179,15 +191,29 @@ export function OrganizationSettingsPage() {
       )}
       {isAdmin && <section className="space-y-4 rounded-card border border-border bg-surface p-6">
         <h2 className="text-base font-semibold text-text">Branches</h2>
-        <form className="flex items-end gap-3" onSubmit={changeBranch}>
+        <form className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto]" onSubmit={changeBranch}>
           <Input label="Branch name" required maxLength={200} value={branchName} onChange={(event) => setBranchName(event.target.value)} />
+          <Input label="Branch code (optional)" maxLength={50} value={branchCode} onChange={(event) => setBranchCode(event.target.value)} />
           <Button type="submit">Add branch</Button>
         </form>
         <ul className="space-y-2">
-          {branches.map((branch) => <li key={branch.id} className="flex items-center justify-between gap-3">
-            <span>{branch.name}{branch.active ? '' : ' (closed)'}</span>
-            {branch.active && !branch.defaultBranch && <Button variant="secondary" onClick={() => void closeBranch(branch)}>Close branch</Button>}
-          </li>)}
+          {branches.map((branch) => (
+            <li key={branch.id} className="flex flex-wrap items-center justify-between gap-3 rounded-input border border-border p-3">
+              <div className="min-w-0">
+                <div className="font-medium text-text">{branch.name}</div>
+                {branch.code && <div className="text-xs text-muted">{branch.code}</div>}
+              </div>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Badge status={branch.isActive ? 'success' : 'warning'} label={branch.isActive ? 'Active' : 'Closed'} />
+                <Button variant="secondary" onClick={() => void updateBranchStatus(branch, !branch.isActive)}>
+                  {branch.isActive ? 'Close' : 'Reopen'}
+                </Button>
+                {!branch.defaultBranch && (
+                  <Button variant="destructive" onClick={() => void deleteBranch(branch)}>Delete</Button>
+                )}
+              </div>
+            </li>
+          ))}
         </ul>
         {memberId !== null && <div className="space-y-2">
           <h3 className="font-medium text-text">Branches for {users.find((item) => item.id === memberId)?.fullName}</h3>

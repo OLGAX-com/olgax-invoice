@@ -19,9 +19,12 @@ public record BranchResponse(
         String timezone,
         boolean isDefault,
         boolean isActive,
+        boolean active,
+        boolean defaultBranch,
         Long organizationId) {
 
     public static BranchResponse from(Branch branch) {
+        boolean active = branch.isActive();
         return new BranchResponse(
                 branch.getId(),
                 branch.getName(),
@@ -30,7 +33,9 @@ public record BranchResponse(
                 branch.getPhone(),
                 branch.getTimezone(),
                 branch.isDefault(),
-                branch.isActive(),
+                active,
+                active,
+                branch.isDefault(),
                 branch.getOrganizationId());
     }
 }

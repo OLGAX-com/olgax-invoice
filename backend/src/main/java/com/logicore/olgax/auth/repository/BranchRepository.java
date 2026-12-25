@@ -19,6 +19,8 @@ public interface BranchRepository extends JpaRepository<Branch, Long> {
 
     java.util.Optional<Branch> findFirstByOrganizationIdAndDefaultBranchTrue(Long organizationId);
 
+    long countByOrganizationIdAndIsActiveTrue(Long organizationId);
+
     @Query(value = """
             SELECT branch.* FROM branches branch
             JOIN membership_branches assignment ON assignment.organization_id = branch.organization_id

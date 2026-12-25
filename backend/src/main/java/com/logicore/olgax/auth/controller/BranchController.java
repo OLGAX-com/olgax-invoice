@@ -34,13 +34,19 @@ public class BranchController {
     @PostMapping("/branches")
     @PreAuthorize("hasRole('ADMIN')")
     public Branch create(@Valid @RequestBody BranchRequest request) {
-        return branches.create(request.name());
+        return branches.create(request.name(), request.code());
+    }
+
+    @PatchMapping("/branches/{id}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public void updateStatus(@PathVariable Long id, @Valid @RequestBody BranchStatusRequest request) {
+        branches.updateStatus(id, request.active());
     }
 
     @DeleteMapping("/branches/{id}")
     @PreAuthorize("hasRole('ADMIN')")
-    public void close(@PathVariable Long id) {
-        branches.close(id);
+    public void delete(@PathVariable Long id) {
+        branches.delete(id);
     }
 
     @PutMapping("/users/{id}/branches")
@@ -55,6 +61,9 @@ public class BranchController {
         return branches.assignments(id);
     }
 
-    public record BranchRequest(@NotBlank @Size(max = 200) String name) {}
+    public record BranchRequest(
+            @NotBlank @Size(max = 200) String name,
+            @Size(max = 50) String code) {}
+    public record BranchStatusRequest(@NotNull Boolean active) {}
     public record AssignmentRequest(@NotNull Set<@NotNull @Positive Long> branchIds) {}
 }
