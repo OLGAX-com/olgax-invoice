@@ -21,6 +21,8 @@ interface Discount {
   id: number
   name: string
   active: boolean
+  type?: 'FLAT' | 'PERCENTAGE' | 'QUANTITY' | 'EARLY_PAYMENT'
+  value?: number
 }
 
 interface Tax {
@@ -277,23 +279,45 @@ export function QuotationsPage() {
           ))}
         </DataTable>
       )}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} title={editingId ? 'Edit quotation' : 'Create quotation'} description="Items are priced on the server from your organization catalog.">
-        <form className="max-h-[75vh] space-y-4 overflow-y-auto pr-1" onSubmit={submitQuotation}>
+      <Dialog open={dialogOpen} onOpenChange={setDialogOpen} title={editingId ? 'Edit quotation' : 'Create quotation'} description="Items are priced on the server from your organization catalog." className="max-w-3xl w-full">
+        <form className="max-h-[75vh] space-y-4 overflow-x-hidden overflow-y-auto pr-1" onSubmit={submitQuotation}>
           <datalist id="quotation-clients">
             {clients.map((client) => <option key={client.id} value={clientOption(client.name, client.id)} label={client.email ?? ''} />)}
-          </datalist>
-          <datalist id="quotation-discounts">
-            {discounts.filter((discount) => discount.active).map((discount) => <option key={discount.id} value={discount.id} label={discount.name} />)}
-          </datalist>
-          <datalist id="quotation-taxes">
-            {taxes.map((tax) => <option key={tax.id} value={tax.id} label={`${tax.name} (${tax.rate}%)`} />)}
           </datalist>
           <Input label="Client" list="quotation-clients" required value={selectedClient} onChange={(event) => updateClient(event.target.value)} />
           <div className="grid gap-3 sm:grid-cols-2">
             <Input label="Issue date" type="date" required value={issueDate} onChange={(event) => setIssueDate(event.target.value)} />
             <Input label="Valid until" type="date" value={validUntil} onChange={(event) => setValidUntil(event.target.value)} />
-            <Input label="Discount rule ID (optional)" type="number" min={1} list="quotation-discounts" value={discountId} onChange={(event) => setDiscountId(event.target.value)} />
-            <Input label="Tax rule ID (blank uses default)" type="number" min={1} list="quotation-taxes" value={taxId} onChange={(event) => setTaxId(event.target.value)} />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-text" htmlFor="quotation-discount">Discount rule (optional)</label>
+              <select
+                id="quotation-discount"
+                value={discountId}
+                onChange={(event) => setDiscountId(event.target.value)}
+                className="h-[45px] w-full rounded-input border border-border bg-surface px-3.5 text-sm text-text"
+              >
+                <option value="">No discount</option>
+                {discounts.filter((discount) => discount.active).map((discount) => (
+                  <option key={discount.id} value={discount.id}>
+                    {discount.name} — {discount.type === 'PERCENTAGE' ? `${discount.value ?? 0}%` : discount.type === 'FLAT' ? `${discount.value ?? 0} amount` : discount.type ?? 'discount'}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-sm font-medium text-text" htmlFor="quotation-tax">Tax rule (default)</label>
+              <select
+                id="quotation-tax"
+                value={taxId}
+                onChange={(event) => setTaxId(event.target.value)}
+                className="h-[45px] w-full rounded-input border border-border bg-surface px-3.5 text-sm text-text"
+              >
+                <option value="">Default tax</option>
+                {taxes.map((tax) => (
+                  <option key={tax.id} value={tax.id}>{tax.name} — {tax.rate}%</option>
+                ))}
+              </select>
+            </div>
           </div>
           <LineItemsEditor items={catalog} lines={lines} onChange={setLines} />
           <Input label="Notes" value={notes} onChange={(event) => setNotes(event.target.value)} />

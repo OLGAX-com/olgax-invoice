@@ -46,56 +46,61 @@ export function LineItemsEditor({ items, lines, onChange }: LineItemsEditorProps
         ))}
       </datalist>
       {lines.map((line, index) => (
-        <div key={line.key} className="grid gap-3 rounded-input border border-border p-3 md:grid-cols-12">
-          <div className="md:col-span-4">
-            <Input
-              label={`Catalog item ${index + 1}`}
-              list={listId}
-              value={line.catalogItemName}
-              onChange={(event) => selectItem(index, event.target.value)}
-              placeholder="Choose an item or enter a custom description"
-            />
-          </div>
-          <div className="md:col-span-4">
-            <Input
-              label="Description"
-              required
-              value={line.description}
-              onChange={(event) => updateLine(index, { description: event.target.value })}
-            />
-          </div>
-          <div className="md:col-span-1">
-            <Input
-              label="Qty"
-              type="number"
-              min={1}
-              required
-              value={line.quantity}
-              onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value) || 1) })}
-            />
-          </div>
-          <div className="md:col-span-2">
-            <Input
-              label="Unit price"
-              type="number"
-              min={0}
-              step="0.01"
-              required
-              value={line.unitPrice}
-              onChange={(event) => updateLine(index, { unitPrice: Math.max(0, Number(event.target.value) || 0) })}
-            />
-          </div>
-          <div className="flex items-end md:col-span-1">
+        <div key={line.key} className="rounded-input border border-border p-3">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <span className="text-sm font-medium text-text">Line item #{index + 1}</span>
             <Button
               type="button"
               variant="destructive"
-              className="w-full px-2"
+              className="h-9 shrink-0 px-3"
               disabled={lines.length === 1}
               aria-label={`Remove line ${index + 1}`}
               onClick={() => onChange(lines.filter((_, lineIndex) => lineIndex !== index))}
             >
               Remove
             </Button>
+          </div>
+          <div className="grid grid-cols-1 gap-3 items-end md:grid-cols-12">
+            <div className="md:col-span-4">
+              <Input
+                label="Catalog item"
+                list={listId}
+                value={line.catalogItemName}
+                onChange={(event) => selectItem(index, event.target.value)}
+                placeholder="Choose an item or enter a custom description"
+              />
+            </div>
+            <div className="md:col-span-4">
+              <Input
+                label="Description"
+                required
+                value={line.description}
+                onChange={(event) => updateLine(index, { description: event.target.value })}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Input
+                label="Qty"
+                type="number"
+                min={1}
+                required
+                className="min-w-[64px]"
+                value={line.quantity}
+                onChange={(event) => updateLine(index, { quantity: Math.max(1, Number(event.target.value) || 1) })}
+              />
+            </div>
+            <div className="md:col-span-2">
+              <Input
+                label="Unit price"
+                labelClassName="whitespace-nowrap"
+                type="number"
+                min={0}
+                step="0.01"
+                required
+                value={line.unitPrice}
+                onChange={(event) => updateLine(index, { unitPrice: Math.max(0, Number(event.target.value) || 0) })}
+              />
+            </div>
           </div>
         </div>
       ))}

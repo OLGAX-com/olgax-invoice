@@ -203,14 +203,15 @@ interface DialogProps {
   title: string;
   description?: string;
   children: React.ReactNode;
+  className?: string;
 }
 
-export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, title, description, children }) => {
+export const Dialog: React.FC<DialogProps> = ({ open, onOpenChange, title, description, children, className = '' }) => {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="fixed inset-0 bg-sidebar/50" onClick={() => onOpenChange(false)} />
-      <div role="dialog" aria-modal="true" className="relative w-full max-w-lg bg-surface border border-border rounded-card p-6 shadow-xl z-10">
+      <div role="dialog" aria-modal="true" className={`relative bg-surface border border-border rounded-card p-6 shadow-xl z-10 overflow-x-hidden ${className || 'w-full max-w-lg'}`}>
         <div className="flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-text">{title}</h2>
