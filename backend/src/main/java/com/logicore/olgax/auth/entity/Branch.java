@@ -10,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -48,7 +49,7 @@ public class Branch {
     private boolean defaultBranch;
 
     @Column(nullable = false)
-    private boolean active;
+    private boolean active = true;
 
     @Column(length = 50)
     private String code;
@@ -118,8 +119,14 @@ public class Branch {
     @PrePersist
     private void setDefaults() {
         if (createdAt == null) createdAt = LocalDateTime.now();
-        if (!isActive) isActive = active;
-        if (!isDefault) isDefault = defaultBranch;
+        active = isActive;
+        defaultBranch = isDefault;
+    }
+
+    @PreUpdate
+    private void synchronizeLegacyFlags() {
+        active = isActive;
+        defaultBranch = isDefault;
     }
 
     public void close() {

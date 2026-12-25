@@ -12,6 +12,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import java.util.List;
 import java.util.Set;
@@ -62,23 +63,50 @@ public class BranchService {
  * @return the result of the completed Module 1 operation
  */
     @Transactional
-    public Branch create(String name) {
-        return branches.save(Branch.create(organizationId(), name.strip()));
+    public Branch create(String name, String code) {
+        Branch branch = Branch.create(organizationId(), name.strip());
+        branch.setCode(code == null || code.isBlank() ? null : code.strip());
+        return branches.save(branch);
     }
 
 /**
- * Executes the close operation for Module 1.
+ * Updates a branch open/closed status.
  * @param id the id used to complete this operation
+ * @param active whether the branch should be open
  */
     @Transactional
-    public void close(Long id) {
+    public void updateStatus(Long id, boolean active) {
+        long organizationId = organizationId();
+        var branch = branches.findById(id).filter(entry -> entry.getOrganizationId().equals(organizationId))
+                .orElseThrow(() -> new ResourceNotFoundException("Branch", "id", id));
+        if (!active && branch.isActive() && branch.isDefaultBranch()
+                && branches.countByOrganizationIdAndIsActiveTrue(organizationId) == 1) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The last active default branch cannot be closed");
+        }
+        branch.setActive(active);
+        branches.save(branch);
+    }
+
+    @Transactional
+    public void delete(Long id) {
         long organizationId = organizationId();
         var branch = branches.findById(id).filter(entry -> entry.getOrganizationId().equals(organizationId))
                 .orElseThrow(() -> new ResourceNotFoundException("Branch", "id", id));
         if (branch.isDefaultBranch()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "The default branch must stay active");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "The default branch cannot be deleted");
         }
-        branch.close();
+        Integer assignmentCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM membership_branches WHERE organization_id = ? AND branch_id = ?",
+                Integer.class, organizationId, id);
+        if (assignmentCount != null && assignmentCount > 0) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Assigned branches cannot be deleted");
+        }
+        try {
+            branches.delete(branch);
+            branches.flush();
+        } catch (DataIntegrityViolationException exception) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Branch cannot be deleted because it is in use");
+        }
     }
 
 /**
