@@ -1,3 +1,4 @@
+
 package com.logicore.olgax.intelligence.dto;
 
 import com.logicore.olgax.intelligence.entity.NotificationAlert;
@@ -10,7 +11,9 @@ public record NotificationAlertDto(
         String title,
         String message,
         boolean isRead,
-        LocalDateTime createdAt) {
+        LocalDateTime createdAt,
+        Long invoiceId,
+        Long paymentId) {
 
     public static NotificationAlertDto from(NotificationAlert alert) {
         return new NotificationAlertDto(
@@ -19,6 +22,8 @@ public record NotificationAlertDto(
                 alert.getTitle(),
                 alert.getMessage(),
                 alert.isRead(),
-                alert.getCreatedAt());
+                alert.getCreatedAt(),
+                alert.getInvoice() != null ? alert.getInvoice().getId() : null,
+                alert.getPayment() != null ? alert.getPayment().getId() : null);
     }
 }

@@ -1,3 +1,4 @@
+
 package com.logicore.olgax.intelligence.service;
 
 import com.logicore.olgax.auth.entity.RoleType;
@@ -54,14 +55,19 @@ public class ClientPortalService {
     public PortalDashboardResponse dashboard(String email) {
         Client client = resolveClient(email);
         Long organizationId = client.getOrganization().getId();
-        List<Invoice> invoices = invoiceRepository.findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(
-                organizationId, client.getId());
-        List<Payment> payments = paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
-                organizationId, client.getId());
+
+        List<Invoice> invoices =
+                invoiceRepository.findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(
+                        organizationId, client.getId());
+
+        List<Payment> payments =
+                paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
+                        organizationId, client.getId());
 
         BigDecimal totalInvoiced = BigDecimal.ZERO;
         BigDecimal totalPaid = BigDecimal.ZERO;
         BigDecimal outstanding = BigDecimal.ZERO;
+
         List<PortalInvoiceDto> portalInvoices = invoices.stream()
                 .map(invoice -> new PortalInvoiceDto(
                         invoice.getId(),
@@ -73,15 +79,18 @@ public class ClientPortalService {
                         invoice.getAmountPaid(),
                         amountDue(invoice)))
                 .toList();
+
         for (Invoice invoice : invoices) {
             if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
                     || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED) {
                 continue;
             }
+
             totalInvoiced = totalInvoiced.add(invoice.getGrandTotal());
             totalPaid = totalPaid.add(invoice.getAmountPaid());
             outstanding = outstanding.add(amountDue(invoice));
         }
+
         List<PortalPaymentDto> portalPayments = payments.stream()
                 .map(payment -> new PortalPaymentDto(
                         payment.getId(),
@@ -92,8 +101,14 @@ public class ClientPortalService {
                         payment.getPaymentMethod(),
                         payment.getStatus()))
                 .toList();
+
         return new PortalDashboardResponse(
-                client.getName(), totalInvoiced, totalPaid, outstanding, portalInvoices, portalPayments);
+                client.getName(),
+                totalInvoiced,
+                totalPaid,
+                outstanding,
+                portalInvoices,
+                portalPayments);
     }
 
     @Transactional(readOnly = true)
@@ -103,29 +118,68 @@ public class ClientPortalService {
         return invoicePdfService.generate(invoice);
     }
 
+    // Download receipt for a completed or partial payment belonging to the logged-in client.
+    @Transactional(readOnly = true)
+    public byte[] paymentReceipt(String email, Long paymentId) {
+        Client client = resolveClient(email);
+
+        Payment payment = paymentRepository
+                .findByIdAndOrganizationId(
+                        paymentId, client.getOrganization().getId())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Payment", "id", paymentId));
+
+        if (!payment.getInvoice().getClient().getId().equals(client.getId())) {
+            throw new ResourceNotFoundException("Payment", "id", paymentId);
+        }
+
+        if (payment.getStatus() != Payment.PaymentStatus.COMPLETED
+                && payment.getStatus() != Payment.PaymentStatus.PARTIAL) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Receipt is only available for completed or partial payments.");
+        }
+
+        return paymentService.receipt(email, paymentId);
+    }
+
     @Transactional
     public GatewayCheckoutResponse checkout(
-            String email, Long invoiceId, GatewayCheckoutRequest.Provider provider) {
+            String email,
+            Long invoiceId,
+            GatewayCheckoutRequest.Provider provider) {
+
         Client client = resolveClient(email);
         Invoice invoice = getClientInvoice(client, invoiceId);
+
         if (invoice.getStatus() != Invoice.InvoiceStatus.SENT
                 && invoice.getStatus() != Invoice.InvoiceStatus.PARTIALLY_PAID
                 && invoice.getStatus() != Invoice.InvoiceStatus.OVERDUE) {
+
             throw new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Only sent or outstanding invoices can be paid online");
+                    HttpStatus.CONFLICT,
+                    "Only sent or outstanding invoices can be paid online");
         }
-        return paymentService.checkout(email, new GatewayCheckoutRequest(invoiceId, provider));
+
+        return paymentService.checkout(
+                email, new GatewayCheckoutRequest(invoiceId, provider));
     }
 
     @Transactional(readOnly = true)
     public Client resolveClient(String email) {
         User actor = getActor(email);
+
         if (actor.getRole() != RoleType.CLIENT) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Client portal access is required");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Client portal access is required");
         }
+
         return clientRepository.findByPortalUserIdAndOrganizationId(
                         actor.getId(), actor.getOrganization().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Client portal profile", "userId", actor.getId()));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException(
+                                "Client portal profile", "userId", actor.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -142,16 +196,22 @@ public class ClientPortalService {
 
     private Invoice getClientInvoice(Client client, Long invoiceId) {
         return invoiceRepository.findByIdAndOrganizationIdAndClientId(
-                        invoiceId, client.getOrganization().getId(), client.getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", invoiceId));
+                        invoiceId,
+                        client.getOrganization().getId(),
+                        client.getId())
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Invoice", "id", invoiceId));
     }
 
     private BigDecimal amountDue(Invoice invoice) {
-        return invoice.getGrandTotal().subtract(invoice.getAmountPaid()).max(BigDecimal.ZERO);
+        return invoice.getGrandTotal()
+                .subtract(invoice.getAmountPaid())
+                .max(BigDecimal.ZERO);
     }
 
     private User getActor(String email) {
         return userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new ResourceNotFoundException("User", "email", email));
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("User", "email", email));
     }
 }
