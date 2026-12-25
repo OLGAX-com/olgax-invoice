@@ -9,6 +9,7 @@ import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
 import type { InvoiceOption, Payment, PaymentMethod, PaymentStatus } from '../types'
+import { AdminBankSlips } from '../components/AdminBankSlips'
 
 const paymentMethods: PaymentMethod[] = ['CASH', 'BANK_TRANSFER']
 
@@ -213,8 +214,12 @@ export function PaymentsPage() {
         </DataTable>
       )}
 
+      {user?.role === 'ADMIN' && (
+          <AdminBankSlips onReviewed={loadPayments} />
+      )}
+
       <Dialog
-        open={recordOpen}
+          open={recordOpen}
         onOpenChange={(open) => {
           setRecordOpen(open)
           if (!open) resetRecord()
