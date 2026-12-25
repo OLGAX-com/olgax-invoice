@@ -190,31 +190,57 @@ export function OrganizationSettingsPage() {
         </form>
       )}
       {isAdmin && <section className="space-y-4 rounded-card border border-border bg-surface p-6">
-        <h2 className="text-base font-semibold text-text">Branches</h2>
-        <form className="grid items-end gap-3 md:grid-cols-[minmax(0,1fr)_220px_auto]" onSubmit={changeBranch}>
-          <Input label="Branch name" required maxLength={200} value={branchName} onChange={(event) => setBranchName(event.target.value)} />
-          <Input label="Branch code (optional)" maxLength={50} value={branchCode} onChange={(event) => setBranchCode(event.target.value)} />
-          <Button type="submit">Add branch</Button>
+        <div>
+          <h2 className="text-base font-semibold text-[#0F172A]">Branches</h2>
+          <p className="mt-1 text-sm text-muted">Manage locations and operating scope for this organization.</p>
+        </div>
+        <form className="flex flex-col items-end gap-3 sm:flex-row" onSubmit={changeBranch}>
+          <div className="w-full sm:flex-1">
+            <Input label="Branch name" required maxLength={200} value={branchName} onChange={(event) => setBranchName(event.target.value)} />
+          </div>
+          <div className="w-full sm:w-56">
+            <Input label="Branch code (optional)" placeholder="CMB-01" maxLength={50} value={branchCode} onChange={(event) => setBranchCode(event.target.value)} />
+          </div>
+          <Button type="submit" className="w-full whitespace-nowrap bg-[#062356] hover:bg-[#062356]/90 sm:w-auto">Add branch</Button>
         </form>
-        <ul className="space-y-2">
-          {branches.map((branch) => (
-            <li key={branch.id} className="flex flex-wrap items-center justify-between gap-3 rounded-input border border-border p-3">
-              <div className="min-w-0">
-                <div className="font-medium text-text">{branch.name}</div>
-                {branch.code && <div className="text-xs text-muted">{branch.code}</div>}
+        <div className="mt-4 divide-y divide-[#E2E8F0] overflow-hidden rounded-lg border border-[#E2E8F0]">
+          {branches.map((branch) => {
+            const isActive = branch.isActive !== false
+            const isDefault = branch.isDefault || branch.defaultBranch
+            return (
+              <div key={branch.id} className="grid gap-3 bg-white px-4 py-4 transition-colors hover:bg-[#F8FAFC] md:grid-cols-[minmax(0,1fr)_120px_auto] md:items-center">
+                <div className="flex min-w-0 items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#EEF4FF] text-[#062356]">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-5 w-5">
+                      <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6M8 10h2m4 0h2" />
+                    </svg>
+                  </div>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="truncate font-semibold text-[#0F172A]">{branch.name}</span>
+                      {isDefault && <span className="rounded-full bg-[#FEF9C3] px-2 py-0.5 text-xs font-semibold text-[#854D0E]">Default</span>}
+                    </div>
+                    <div className="mt-0.5 text-xs text-muted">{branch.code || 'No branch code'}</div>
+                  </div>
+                </div>
+                <div>
+                  <Badge status={isActive ? 'success' : 'neutral'} label={isActive ? 'Active' : 'Closed'} />
+                </div>
+                <div className="flex flex-wrap items-center gap-2 md:justify-end">
+                  <Button variant="secondary" className="h-10 px-3" onClick={() => void updateBranchStatus(branch, !isActive)}>
+                    {isActive ? 'Close' : 'Reopen'}
+                  </Button>
+                  {!isDefault && (
+                    <Button variant="destructive" className="h-10 px-3" onClick={() => void deleteBranch(branch)}>Delete</Button>
+                  )}
+                </div>
               </div>
-              <div className="flex flex-wrap items-center justify-end gap-2">
-                <Badge status={branch.isActive ? 'success' : 'warning'} label={branch.isActive ? 'Active' : 'Closed'} />
-                <Button variant="secondary" onClick={() => void updateBranchStatus(branch, !branch.isActive)}>
-                  {branch.isActive ? 'Close' : 'Reopen'}
-                </Button>
-                {!branch.defaultBranch && (
-                  <Button variant="destructive" onClick={() => void deleteBranch(branch)}>Delete</Button>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
+            )
+          })}
+          {branches.length === 0 && (
+            <div className="bg-white px-4 py-8 text-center text-sm text-muted">No branches have been added.</div>
+          )}
+        </div>
         {memberId !== null && <div className="space-y-2">
           <h3 className="font-medium text-text">Branches for {users.find((item) => item.id === memberId)?.fullName}</h3>
           {branches.map((branch) => <label key={branch.id} className="flex items-center gap-2">

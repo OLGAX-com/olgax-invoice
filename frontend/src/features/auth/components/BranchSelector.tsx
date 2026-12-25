@@ -11,16 +11,17 @@ import api from '../../../lib/axios'
 export interface Branch {
   id: number
   name: string
-  active: boolean
-  isActive: boolean
-  defaultBranch: boolean
+  active?: boolean
+  isActive?: boolean
+  defaultBranch?: boolean
+  isDefault?: boolean
   code?: string | null
 }
 
 export function BranchSelector() {
   const { user } = useAuth()
   const [branches, setBranches] = useState<Branch[]>([])
-  const selected = sessionStorage.getItem('olgax-branch') ?? ''
+  const [selected, setSelected] = useState(sessionStorage.getItem('olgax-branch') ?? '')
 
   useEffect(() => {
     if (user?.role === 'CLIENT') return
@@ -28,7 +29,7 @@ export function BranchSelector() {
       void api.get<Branch[]>('/org/branches').then(({ data }) => {
         if (selected && !data.some(({ id }) => String(id) === selected)) {
           sessionStorage.removeItem('olgax-branch')
-          window.location.reload()
+          setSelected('')
         }
         setBranches(data)
       }).catch(() => {})
@@ -38,22 +39,35 @@ export function BranchSelector() {
     return () => window.removeEventListener('olgax-branches-changed', load)
   }, [selected, user?.role])
 
-  if (branches.length === 0 || (branches.length === 1 && branches[0].defaultBranch)) return null
+  if (branches.length === 0) return null
 
   return (
-    <label className="flex items-center gap-3 text-sm font-medium text-text">
-      Branch
-      <select className="rounded-input border border-border bg-surface px-3 py-2"
-        value={selected} onChange={(event) => {
-          if (event.target.value) sessionStorage.setItem('olgax-branch', event.target.value)
+    <div className="flex items-center gap-2">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="#062356" strokeWidth="1.8" className="h-5 w-5 shrink-0">
+        <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1116 0z" />
+        <circle cx="12" cy="10" r="2.5" />
+      </svg>
+      <label className="sr-only" htmlFor="branch-selector">Branch</label>
+      <select
+        id="branch-selector"
+        aria-label="Branch"
+        className="min-w-[190px] rounded-lg border border-[#CBD5E1] bg-white px-3 py-1.5 text-sm font-medium text-[#062356] shadow-sm outline-none transition focus:border-[#062356] focus:ring-2 focus:ring-[#062356]/15"
+        value={selected}
+        onChange={(event) => {
+          const value = event.target.value
+          setSelected(value)
+          if (value) sessionStorage.setItem('olgax-branch', value)
           else sessionStorage.removeItem('olgax-branch')
-          window.location.reload()
-        }}>
-        <option value="">All permitted branches</option>
-        {branches.map((branch) => <option key={branch.id} value={branch.id}>
-          {branch.name}{branch.isActive === false ? ' (closed)' : ''}
-        </option>)}
+          window.dispatchEvent(new Event('olgax-branch-changed'))
+        }}
+      >
+        <option value="">All Branches</option>
+        {branches.map((branch) => (
+          <option key={branch.id} value={branch.id}>
+            {branch.name}{branch.isActive === false ? ' (Closed)' : ''}
+          </option>
+        ))}
       </select>
-    </label>
+    </div>
   )
 }
