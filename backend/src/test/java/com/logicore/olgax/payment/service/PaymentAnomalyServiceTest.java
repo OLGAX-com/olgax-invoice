@@ -87,4 +87,38 @@ class PaymentAnomalyServiceTest {
         assertTrue(service.evaluate(payment).contains(
                 "Gateway reference has already been used by this organization"));
     }
+    @Test
+    void normalizesGatewayReferenceBeforeDuplicateCheck() {
+        when(payment.getAmount()).thenReturn(new BigDecimal("125.00"));
+        when(payment.getGatewayReference()).thenReturn("  TXN001  ");
+
+        when(invoice.getGrandTotal()).thenReturn(new BigDecimal("1000.00"));
+        when(invoice.getAmountPaid()).thenReturn(BigDecimal.ZERO);
+        when(invoice.getStatus()).thenReturn(Invoice.InvoiceStatus.SENT);
+
+        when(paymentRepository.existsByOrganizationAndGatewayReferenceValue(
+                7L, "TXN001", 0L))
+                .thenReturn(true);
+
+        assertTrue(service.evaluate(payment).contains(
+                "Gateway reference has already been used by this organization"));
+    }
+
+    @Test
+    void usesEvidenceWhenGatewayReferenceIsBlank() {
+        when(payment.getAmount()).thenReturn(new BigDecimal("125.00"));
+        when(payment.getGatewayReference()).thenReturn("   ");
+        when(payment.getGatewayReferenceEvidence()).thenReturn("  TXN002  ");
+
+        when(invoice.getGrandTotal()).thenReturn(new BigDecimal("1000.00"));
+        when(invoice.getAmountPaid()).thenReturn(BigDecimal.ZERO);
+        when(invoice.getStatus()).thenReturn(Invoice.InvoiceStatus.SENT);
+
+        when(paymentRepository.existsByOrganizationAndGatewayReferenceValue(
+                7L, "TXN002", 0L))
+                .thenReturn(true);
+
+        assertTrue(service.evaluate(payment).contains(
+                "Gateway reference has already been used by this organization"));
+    }
 }
