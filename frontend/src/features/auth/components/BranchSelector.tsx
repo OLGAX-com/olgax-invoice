@@ -12,7 +12,9 @@ export interface Branch {
   id: number
   name: string
   active: boolean
+  isActive: boolean
   defaultBranch: boolean
+  code?: string | null
 }
 
 export function BranchSelector() {
@@ -49,7 +51,7 @@ export function BranchSelector() {
         }}>
         <option value="">All permitted branches</option>
         {branches.map((branch) => <option key={branch.id} value={branch.id}>
-          {branch.name}{branch.active ? '' : ' (closed)'}
+          {branch.name}{branch.isActive === false ? ' (closed)' : ''}
         </option>)}
       </select>
     </label>
