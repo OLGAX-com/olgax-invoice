@@ -11,6 +11,7 @@ import { billingErrorMessage, money } from '../../billing/utils'
 import { AiQueryAssistant } from '../components/AiQueryAssistant'
 import type { PortalDashboard } from '../types'
 import { ClientBankSlips } from '../../payment/components/ClientBankSlips'
+import { PayHereCheckout } from '../../payment/components/PayHereCheckout'
 
 interface CheckoutResponse {
   gatewayReference: string
@@ -118,8 +119,14 @@ export function ClientPortalPage() {
                 {dashboard.invoices.map((invoice) => {
                   const canPay = dashboard.demoCheckoutEnabled && invoice.amountDue > 0
                     && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
-                  return (
-                    <tr key={invoice.id}>
+ const canPayHere =
+    import.meta.env.VITE_PAYHERE_ENABLED === 'true'
+    && invoice.amountDue > 0
+    && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
+    && ['LKR', 'USD'].includes(invoice.currency ?? currency)
+
+  return (
+ <tr key={invoice.id}>
                       <td className="px-4 py-3 font-medium">{invoice.invoiceNumber}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.issueDate}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.dueDate}</td>
@@ -130,7 +137,9 @@ export function ClientPortalPage() {
                         <div className="flex flex-wrap gap-2">
                           <Button variant="secondary" className="h-9 px-3" onClick={() => void downloadPdf(invoice.id)}>PDF</Button>
                           {canPay && <Button className="h-9 px-3" isLoading={loadingInvoice === invoice.id}
-                            onClick={() => void startCheckout(invoice.id)}>Demo checkout</Button>}
+                            onClick={() => void startCheckout(invoice.id)}>Demo checkout</Button>}{canPayHere && (
+  <PayHereCheckout invoiceId={invoice.id} />
+)}
                         </div>
                       </td>
                     </tr>

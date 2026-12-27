@@ -1,6 +1,5 @@
 export type PaymentStatus = 'COMPLETED' | 'PARTIAL' | 'PENDING' | 'FAILED' | 'REFUNDED'
-export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'STRIPE' | 'PAYPAL'
-
+export type PaymentMethod = 'CASH' | 'BANK_TRANSFER' | 'STRIPE' | 'PAYPAL' | 'PAYHERE'
 export interface Payment {
   id: number
   invoiceId: number | null
