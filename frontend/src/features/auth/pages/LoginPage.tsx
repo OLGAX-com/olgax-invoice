@@ -5,7 +5,7 @@
  * Backend API: /auth/login and related session endpoints.
  */
 import { useState, type FormEvent } from 'react'
-import { Button, Feedback, Input } from '../../../components/ui'
+import { Badge, Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
