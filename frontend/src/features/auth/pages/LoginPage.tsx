@@ -5,7 +5,8 @@
  * Backend API: /auth/login and related session endpoints.
  */
 import { useState, type FormEvent } from 'react'
-import { Badge, Button, Feedback, Input } from '../../../components/ui'
+import { Link, useNavigate } from 'react-router-dom'
+import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
@@ -18,6 +19,7 @@ interface LoginPageProps {
 
 export function LoginPage({ portalRole }: LoginPageProps) {
   const { setSession } = useAuth()
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [challengeToken, setChallengeToken] = useState('')
@@ -83,7 +85,7 @@ export function LoginPage({ portalRole }: LoginPageProps) {
               variant="secondary"
               className="w-full"
               onClick={() => {
-                window.location.hash = `/register?verifyEmail=${encodeURIComponent(email.trim())}`
+                navigate(`/register?verifyEmail=${encodeURIComponent(email.trim())}`)
               }}
             >
               Verify your email
@@ -92,12 +94,11 @@ export function LoginPage({ portalRole }: LoginPageProps) {
           <Button type="submit" className="w-full" isLoading={isLoading} loadingText="Signing in...">Sign in</Button>
         </form>
         <div className="mt-5 flex flex-wrap justify-between gap-3 text-sm text-link">
-          <a href={`#/forgot-password?role=${portalRole}`} className="hover:underline">Forgot password?</a>
-          {portalRole === 'CLIENT' && <a href="#/portal/register" className="font-semibold hover:underline">New client? Create a client account</a>}
-          {portalRole === 'ADMIN' && <a href="#/register" className="hover:underline">Create organization</a>}
-          {portalRole === 'ADMIN' && <a href="#/team/login" className="hover:underline">Team sign-in</a>}
+          <Link to={`/forgot-password?role=${portalRole}`} className="hover:underline">Forgot password?</Link>
+          {portalRole === 'CLIENT' && <Link to="/portal/register" className="font-semibold hover:underline">New client? Create a client account</Link>}
+          {portalRole === 'ADMIN' && <Link to="/register" className="hover:underline">Create organization</Link>}
         </div>
-        <a href="#/" className="mt-5 inline-block text-sm text-link hover:underline">← Back to Portal Selection</a>
+        <Link to="/" className="mt-5 inline-block text-sm text-link hover:underline">← Back to Portal Selection</Link>
       </section>
       <FaceVerificationModal
         open={faceOpen}

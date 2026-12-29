@@ -5,6 +5,7 @@
  * Backend API: /auth/register-client.
  */
 import { useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
@@ -19,6 +20,7 @@ interface RegistrationResponse {
 
 export function ClientRegisterPage() {
   const { setSession } = useAuth()
+  const navigate = useNavigate()
   const [form, setForm] = useState({ fullName: '', email: '', password: '', companyName: '' })
   const [otpEmail, setOtpEmail] = useState('')
   const [otp, setOtp] = useState<string[]>(Array(6).fill(''))
@@ -58,7 +60,7 @@ export function ClientRegisterPage() {
         role: 'CLIENT',
       })
       setSession(data)
-      window.location.hash = '/portal'
+      navigate('/portal')
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -175,7 +177,7 @@ export function ClientRegisterPage() {
         )}
 
         <p className="mt-6 text-center text-sm text-muted">
-          Already have an account? <a href="#/portal/login" className="font-semibold text-primary hover:underline">Client portal sign in</a>
+          Already have an account? <Link to="/portal/login" className="font-semibold text-primary hover:underline">Client portal sign in</Link>
         </p>
       </section>
     </main>

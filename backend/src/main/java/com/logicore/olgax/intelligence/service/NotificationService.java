@@ -67,6 +67,26 @@ public class NotificationService {
         this.reminderRuleRepository = reminderRuleRepository;
     }
 
+    @Transactional
+    public void createClientNotification(User recipient, Client client, Invoice invoice,
+                                         NotificationAlert.AlertType type, String title, String message) {
+        if (recipient == null || client == null) return;
+        var alert = NotificationAlert.create(client.getOrganization(), recipient, client, type, title, message);
+        alert.setInvoice(invoice);
+        alertRepository.save(alert);
+    }
+
+    @Transactional
+    public void createAdminNotification(com.logicore.olgax.auth.entity.Organization organization,
+                                        Client client, String title, String message) {
+        if (organization == null) return;
+        userRepository.findAllByOrganizationIdOrderByFullNameAsc(organization.getId()).stream()
+                .filter(user -> user.getRole() == RoleType.ADMIN)
+                .forEach(admin -> alertRepository.save(
+                        NotificationAlert.create(organization, admin, null,
+                                NotificationAlert.AlertType.SECURITY_ALERT, title, message)));
+    }
+
 /**
  * Executes the list operation for this service.
  * @param email input supplied for the operation

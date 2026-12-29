@@ -47,9 +47,16 @@ export function NotificationsPage() {
   }, [canEditRules])
 
   useEffect(() => {
-    Promise.resolve()
-      .then(() => load())
-      .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    const refresh = () => {
+      void load().catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    refresh()
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
   }, [load])
 
   const markRead = async (alertId: number) => {

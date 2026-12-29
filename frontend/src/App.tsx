@@ -3,7 +3,7 @@
  * This module has no dedicated props contract.
  * API integration: no direct HTTP calls are made in this module.
  */
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { AppShell } from './components/layout/AppShell'
 import { AuthProvider } from './context/AuthContext'
 import type { AuthUser } from './context/auth-context'
@@ -32,6 +32,7 @@ import { ExpensesPage } from './features/payment/pages/ExpensesPage'
 import { PaymentAnomaliesPage } from './features/payment/pages/PaymentAnomaliesPage'
 import { PaymentsPage } from './features/payment/pages/PaymentsPage'
 import { DesignSystemSpecimen } from './pages/DesignSystemSpecimen'
+import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom'
 
 const publicPaths = ['/', '/login', '/admin/login', '/team/login', '/portal/login', '/portal/register', '/register', '/forgot-password', '/accept-invitation', '/accept-invite']
 const openPaths = [...publicPaths, '/design-system']
@@ -70,28 +71,18 @@ const staffPaths = [
 
 const clientPaths = ['/portal', '/notifications', '/profile']
 
-function currentPath() {
-  const path = window.location.hash.slice(1).split('?')[0]
-  return path || '/'
-}
-
 function Workspace() {
   const { user, logout } = useAuth()
-  const [path, setPath] = useState(currentPath)
+  const { pathname: path } = useLocation()
+  const navigate = useNavigate()
 
   useEffect(() => {
-    const updatePath = () => setPath(currentPath())
-    window.addEventListener('hashchange', updatePath)
-    return () => window.removeEventListener('hashchange', updatePath)
-  }, [])
-
-  useEffect(() => {
-    if (!user && !openPaths.includes(path)) window.location.hash = '/'
-    if (user && publicPaths.includes(path)) window.location.hash = user.role === 'CLIENT' ? '/portal' : '/admin/dashboard'
-    if (user && path === '/dashboard') window.location.hash = '/admin/dashboard'
-    if (user?.role === 'CLIENT' && !clientPaths.includes(path)) window.location.hash = '/portal'
-    if (user && user.role !== 'CLIENT' && path === '/portal') window.location.hash = '/admin/dashboard'
-  }, [path, user])
+    if (!user && !openPaths.includes(path)) navigate('/', { replace: true })
+    if (user && publicPaths.includes(path)) navigate(user.role === 'CLIENT' ? '/portal' : '/admin/dashboard', { replace: true })
+    if (user && path === '/dashboard') navigate('/admin/dashboard', { replace: true })
+    if (user?.role === 'CLIENT' && !clientPaths.includes(path)) navigate('/portal', { replace: true })
+    if (user && user.role !== 'CLIENT' && path === '/portal') navigate('/admin/dashboard', { replace: true })
+  }, [navigate, path, user])
 
   if (!user) {
     if (path === '/design-system') return <DesignSystemSpecimen />
@@ -105,15 +96,10 @@ function Workspace() {
     return <PortalGatewayPage />
   }
 
-  if (!isAllowedPath(user.role, path)) return null
-
-  const navigate = (nextPath: string) => {
-    window.location.hash = nextPath
-  }
   const signOut = () => {
     const loginPath = user.role === 'CLIENT' ? '/portal/login' : user.role === 'MANAGER' ? '/team/login' : '/admin/login'
     logout()
-    window.location.hash = loginPath
+    navigate(loginPath, { replace: true })
   }
   const businessMenus = [
     { id: 'dashboard', label: 'Dashboard', path: '/admin/dashboard' },
@@ -198,7 +184,7 @@ function Workspace() {
 }
 
 function App() {
-  return <AuthProvider><Workspace /></AuthProvider>
+  return <BrowserRouter><AuthProvider><Workspace /></AuthProvider></BrowserRouter>
 }
 
 export default App

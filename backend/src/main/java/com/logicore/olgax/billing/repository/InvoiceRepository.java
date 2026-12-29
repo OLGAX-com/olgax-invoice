@@ -32,6 +32,10 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
 
     List<Invoice> findAllByOrganizationIdAndClientIdOrderByIssueDateDesc(Long organizationId, Long clientId);
 
+    List<Invoice> findAllByClientIdInOrderByIssueDateDesc(Collection<Long> clientIds);
+
+    Optional<Invoice> findByIdAndClientIdIn(Long id, Collection<Long> clientIds);
+
     List<Invoice> findAllByOrganizationIdOrderByIssueDateDesc(Long organizationId);
 
     @Query("""

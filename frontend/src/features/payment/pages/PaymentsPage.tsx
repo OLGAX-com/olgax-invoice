@@ -59,6 +59,18 @@ export function PaymentsPage() {
       .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
   }, [])
 
+  useEffect(() => {
+    const refresh = () => {
+      void loadPayments().catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [loadPayments])
+
   const filteredPayments = useMemo(() => {
     const query = search.trim().toLowerCase()
     if (!query) return payments

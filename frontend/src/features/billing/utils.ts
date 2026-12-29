@@ -18,6 +18,3 @@ export function clientIdFromOption(value: string): number | null {
   return match ? Number(match[1]) : null
 }
 
-export function navigateTo(path: string) {
-  window.location.hash = path
-}
