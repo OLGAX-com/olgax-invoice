@@ -3,10 +3,12 @@ package com.logicore.olgax.intelligence.controller;
 import com.logicore.olgax.intelligence.dto.AssistantQueryRequest;
 import com.logicore.olgax.intelligence.dto.AssistantQueryResponse;
 import com.logicore.olgax.intelligence.dto.PortalDashboardResponse;
+import com.logicore.olgax.intelligence.dto.PortalQuotationDto;
 import com.logicore.olgax.intelligence.service.ClientPortalService;
 import com.logicore.olgax.intelligence.service.ScopedQueryAssistantService;
 import com.logicore.olgax.payment.dto.GatewayCheckoutRequest;
 import com.logicore.olgax.payment.dto.GatewayCheckoutResponse;
+import com.logicore.olgax.payment.dto.PaymentResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import org.springframework.http.ContentDisposition;
@@ -43,7 +45,17 @@ public class ClientPortalController {
 
     @GetMapping("/dashboard")
     public PortalDashboardResponse dashboard(Authentication authentication) {
-        return portalService.dashboard(authentication.getName());
+        return portalService.getPortalDashboard(authentication.getName());
+    }
+
+    @PostMapping("/quotations/{id}/accept")
+    public PortalQuotationDto acceptQuotation(Authentication authentication, @PathVariable Long id) {
+        return portalService.decideQuotation(authentication.getName(), id, true);
+    }
+
+    @PostMapping("/quotations/{id}/reject")
+    public PortalQuotationDto rejectQuotation(Authentication authentication, @PathVariable Long id) {
+        return portalService.decideQuotation(authentication.getName(), id, false);
     }
 
     @GetMapping("/invoices/{id}/pdf")
@@ -62,6 +74,14 @@ public class ClientPortalController {
             @PathVariable Long id,
             @Valid @RequestBody PortalCheckoutRequest request) {
         return portalService.checkout(authentication.getName(), id, request.provider());
+    }
+
+    @PostMapping("/invoices/{id}/pay")
+    public PaymentResponse pay(
+            Authentication authentication,
+            @PathVariable Long id,
+            @Valid @RequestBody PortalCheckoutRequest request) {
+        return portalService.payInvoice(authentication.getName(), id, request.provider());
     }
 
     @GetMapping("/payments/{id}/receipt")

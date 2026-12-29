@@ -11,6 +11,8 @@ public record PortalDashboardResponse(
         List<PortalInvoiceDto> invoices,
         List<PortalPaymentDto> payments,
         boolean demoCheckoutEnabled,
-        List<CurrencyBalance> balances) {
+        List<CurrencyBalance> balances,
+        List<PortalQuotationDto> quotations,
+        List<NotificationAlertDto> notifications) {
     public record CurrencyBalance(String currency, BigDecimal invoiced, BigDecimal paid, BigDecimal outstanding) {}
 }

@@ -115,6 +115,20 @@ export function QuotationsPage() {
       .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
   }, [])
 
+  useEffect(() => {
+    const refresh = () => {
+      void api.get<Quotation[]>('/quotations')
+        .then(({ data }) => setQuotations(data))
+        .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
+
   const openNew = () => {
     setEditingId(null)
     setSelectedClient('')

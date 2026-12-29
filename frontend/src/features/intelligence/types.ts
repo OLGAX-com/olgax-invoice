@@ -92,6 +92,27 @@ export interface PortalPayment {
   currency: string | null
 }
 
+export interface PortalQuotation {
+  id: number
+  quotationNumber: string
+  issueDate: string
+  validUntil: string | null
+  status: 'SENT' | 'ACCEPTED' | 'REJECTED'
+  grandTotal: number
+  currency: string | null
+  acceptedAt: string | null
+  acceptanceEvidence: string | null
+}
+
+export interface PortalNotification {
+  id: number
+  type: string
+  title: string
+  message: string
+  isRead: boolean
+  createdAt: string
+}
+
 export interface PortalDashboard {
   clientName: string
   totalInvoiced: number
@@ -101,6 +122,8 @@ export interface PortalDashboard {
   payments: PortalPayment[]
   demoCheckoutEnabled: boolean
   balances: Array<{ currency: string | null; invoiced: number; paid: number; outstanding: number }>
+  quotations: PortalQuotation[]
+  notifications: PortalNotification[]
 }
 
 export interface AssistantInvoiceReference {

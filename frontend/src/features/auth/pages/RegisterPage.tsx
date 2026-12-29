@@ -5,6 +5,7 @@
  * Backend API: /auth/register.
  */
 import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Button, Feedback, Input } from '../../../components/ui'
 import type { AuthResponse } from '../../../context/auth-context'
 import { useAuth } from '../../../context/useAuth'
@@ -22,8 +23,9 @@ type RegistrationResponse = OtpRequiredResponse | RegistrationSuccessResponse
 
 export function RegisterPage() {
   const { setSession } = useAuth()
+  const navigate = useNavigate()
   const [verificationEmail] = useState(
-    () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('verifyEmail') ?? '',
+    () => new URLSearchParams(window.location.search).get('verifyEmail') ?? '',
   )
   const [form, setForm] = useState({
     organizationName: '',
@@ -55,7 +57,7 @@ export function RegisterPage() {
       const { data } = await api.post<RegistrationResponse>('/auth/register', form)
       if (data.status === 'SUCCESS') {
         setSession(data)
-        window.location.hash = '/admin/dashboard'
+        navigate('/admin/dashboard')
         return
       }
       setOtpEmail(data.email)
@@ -78,9 +80,10 @@ export function RegisterPage() {
       const response = await api.post<AuthResponse>('/auth/verify-email-otp', {
         email: otpEmail,
         otp: otp.join(''),
+        role: 'ADMIN',
       })
       setSession(response.data)
-      window.location.hash = '/admin/dashboard'
+      navigate('/admin/dashboard')
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {
@@ -219,7 +222,7 @@ export function RegisterPage() {
         )}
 
         <p className="mt-5 text-center text-sm text-muted">
-          Already registered? <a href="#/admin/login" className="font-medium text-link hover:underline">Sign in</a>
+          Already registered? <Link to="/admin/login" className="font-medium text-link hover:underline">Sign in</Link>
         </p>
       </section>
     </main>

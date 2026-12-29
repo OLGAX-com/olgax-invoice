@@ -14,5 +14,8 @@ public record ClientResponse(
         BigDecimal totalBilled,
         BigDecimal outstandingBalance,
         boolean portalAccountEnabled,
+        boolean portalLinked,
+        boolean portalInvitationPending,
+        boolean archived,
         LocalDateTime createdAt) {
 }
