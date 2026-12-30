@@ -1,3 +1,4 @@
+
 package com.logicore.olgax.intelligence.controller;
 
 import com.logicore.olgax.intelligence.dto.AssistantQueryRequest;
@@ -22,11 +23,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Provides the client portal controller controller for the Intelligence module.
- *
- * @author Olgax development team
- */
 @RestController
 @RequestMapping("/api/portal")
 @PreAuthorize("hasRole('CLIENT')")
@@ -36,7 +32,8 @@ public class ClientPortalController {
     private final ScopedQueryAssistantService assistantService;
 
     public ClientPortalController(
-            ClientPortalService portalService, ScopedQueryAssistantService assistantService) {
+            ClientPortalService portalService,
+            ScopedQueryAssistantService assistantService) {
         this.portalService = portalService;
         this.assistantService = assistantService;
     }
@@ -47,12 +44,36 @@ public class ClientPortalController {
     }
 
     @GetMapping("/invoices/{id}/pdf")
-    public ResponseEntity<byte[]> invoicePdf(Authentication authentication, @PathVariable Long id) {
-        byte[] content = portalService.invoicePdf(authentication.getName(), id);
+    public ResponseEntity<byte[]> invoicePdf(
+            Authentication authentication,
+            @PathVariable Long id) {
+
+        byte[] content = portalService.invoicePdf(
+                authentication.getName(), id);
+
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("invoice-" + id + ".pdf").build().toString())
+                        ContentDisposition.attachment()
+                                .filename("invoice-" + id + ".pdf")
+                                .build().toString())
+                .body(content);
+    }
+
+    @GetMapping("/payments/{id}/receipt")
+    public ResponseEntity<byte[]> paymentReceipt(
+            Authentication authentication,
+            @PathVariable Long id) {
+
+        byte[] content = portalService.paymentReceipt(
+                authentication.getName(), id);
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("payment-receipt-" + id + ".pdf")
+                                .build().toString())
                 .body(content);
     }
 
@@ -61,23 +82,21 @@ public class ClientPortalController {
             Authentication authentication,
             @PathVariable Long id,
             @Valid @RequestBody PortalCheckoutRequest request) {
-        return portalService.checkout(authentication.getName(), id, request.provider());
-    }
 
-    @GetMapping("/payments/{id}/receipt")
-    public ResponseEntity<byte[]> receipt(Authentication authentication, @PathVariable Long id) {
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("receipt-" + id + ".pdf").build().toString())
-                .body(portalService.receipt(authentication.getName(), id));
+        return portalService.checkout(
+                authentication.getName(), id, request.provider());
     }
 
     @PostMapping("/assistant/query")
     public AssistantQueryResponse query(
-            Authentication authentication, @Valid @RequestBody AssistantQueryRequest request) {
-        return assistantService.answer(authentication.getName(), request.question());
+            Authentication authentication,
+            @Valid @RequestBody AssistantQueryRequest request) {
+
+        return assistantService.answer(
+                authentication.getName(), request.question());
     }
 
-    public record PortalCheckoutRequest(@NotNull GatewayCheckoutRequest.Provider provider) {
+    public record PortalCheckoutRequest(
+            @NotNull GatewayCheckoutRequest.Provider provider) {
     }
 }

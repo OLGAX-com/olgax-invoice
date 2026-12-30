@@ -6,6 +6,7 @@ import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.entity.Client;
+import com.logicore.olgax.billing.entity.InvoiceIssueSnapshot;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
 import com.logicore.olgax.payment.entity.Payment;
 import com.logicore.olgax.payment.entity.Expense;
@@ -27,10 +28,13 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class DashboardServiceTest {
+
+    private static final String CURRENCY = "LKR";
 
     @Mock
     private UserRepository userRepository;
@@ -62,14 +66,13 @@ class DashboardServiceTest {
         String email = "owner@example.com";
         Long organizationId = 40L;
 
-        Payment originalPayment = org.mockito.Mockito.mock(Payment.class);
-        Payment refundPayment = org.mockito.Mockito.mock(Payment.class);
+        Payment originalPayment = mock(Payment.class);
+        Payment refundPayment = mock(Payment.class);
 
-        when(userRepository.findByEmailIgnoreCase(email))
-                .thenReturn(Optional.of(user));
+        prepareOrganization(email, organizationId);
 
-        when(user.getOrganization()).thenReturn(organization);
-        when(organization.getId()).thenReturn(organizationId);
+        preparePaymentCurrency(originalPayment);
+        preparePaymentCurrency(refundPayment);
 
         when(paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId))
                 .thenReturn(List.of(originalPayment, refundPayment));
@@ -92,20 +95,11 @@ class DashboardServiceTest {
         when(originalPayment.getPaymentDate()).thenReturn(LocalDateTime.now());
         when(refundPayment.getPaymentDate()).thenReturn(LocalDateTime.now());
 
-        when(forecastingService.getForecastForOrganization(organization))
-                .thenReturn(new CashFlowForecastResponse(
-                        LocalDateTime.now(),
-                        List.of(),
-                        List.of(),
-                        BigDecimal.ZERO));
-
-        when(forecastingService.insights(email)).thenReturn(List.of());
+        prepareForecast(email);
 
         DashboardSummaryResponse result = dashboardService.summary(email);
 
-        assertEquals(
-                new BigDecimal("8000.0000"),
-                result.totalRevenue());
+        assertEquals(new BigDecimal("8000.0000"), result.totalRevenue());
     }
 
     @Test
@@ -114,18 +108,14 @@ class DashboardServiceTest {
         String email = "owner@example.com";
         Long organizationId = 40L;
 
-        Invoice invoice = org.mockito.Mockito.mock(Invoice.class);
+        Invoice invoice = mock(Invoice.class);
+        Client client = mock(Client.class);
 
-        Client client = org.mockito.Mockito.mock(Client.class);
+        prepareOrganization(email, organizationId);
+        prepareInvoiceCurrency(invoice);
 
         when(invoice.getClient()).thenReturn(client);
         when(client.getName()).thenReturn("Test Client");
-
-        when(userRepository.findByEmailIgnoreCase(email))
-                .thenReturn(Optional.of(user));
-
-        when(user.getOrganization()).thenReturn(organization);
-        when(organization.getId()).thenReturn(organizationId);
 
         when(paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId))
                 .thenReturn(List.of());
@@ -140,20 +130,11 @@ class DashboardServiceTest {
         when(invoice.getAmountPaid()).thenReturn(new BigDecimal("5000"));
         when(invoice.getStatus()).thenReturn(Invoice.InvoiceStatus.SENT);
 
-        when(forecastingService.getForecastForOrganization(organization))
-                .thenReturn(new CashFlowForecastResponse(
-                        LocalDateTime.now(),
-                        List.of(),
-                        List.of(),
-                        BigDecimal.ZERO));
-
-        when(forecastingService.insights(email)).thenReturn(List.of());
+        prepareForecast(email);
 
         DashboardSummaryResponse result = dashboardService.summary(email);
 
-        assertEquals(
-                new BigDecimal("10000.0000"),
-                result.outstandingBalance());
+        assertEquals(new BigDecimal("10000.0000"), result.outstandingBalance());
     }
 
     @Test
@@ -162,14 +143,11 @@ class DashboardServiceTest {
         String email = "owner@example.com";
         Long organizationId = 40L;
 
-        Payment payment = org.mockito.Mockito.mock(Payment.class);
-        Expense expense = org.mockito.Mockito.mock(Expense.class);
+        Payment payment = mock(Payment.class);
+        Expense expense = mock(Expense.class);
 
-        when(userRepository.findByEmailIgnoreCase(email))
-                .thenReturn(Optional.of(user));
-
-        when(user.getOrganization()).thenReturn(organization);
-        when(organization.getId()).thenReturn(organizationId);
+        prepareOrganization(email, organizationId);
+        preparePaymentCurrency(payment);
 
         when(paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId))
                 .thenReturn(List.of(payment));
@@ -187,26 +165,15 @@ class DashboardServiceTest {
         when(payment.isAnomaly()).thenReturn(false);
 
         when(expense.getAmount()).thenReturn(new BigDecimal("8000"));
-        when(expense.getExpenseDate()).thenReturn(LocalDate.now());
+        when(expense.getPaidOn()).thenReturn(LocalDate.now());
+        when(expense.getCurrency()).thenReturn(CURRENCY);
 
-        when(forecastingService.getForecastForOrganization(organization))
-                .thenReturn(new CashFlowForecastResponse(
-                        LocalDateTime.now(),
-                        List.of(),
-                        List.of(),
-                        BigDecimal.ZERO));
-
-        when(forecastingService.insights(email)).thenReturn(List.of());
+        prepareForecast(email);
 
         DashboardSummaryResponse result = dashboardService.summary(email);
 
-        assertEquals(
-                new BigDecimal("8000.0000"),
-                result.monthlyExpenses());
-
-        assertEquals(
-                new BigDecimal("12000.0000"),
-                result.netProfit());
+        assertEquals(new BigDecimal("8000.0000"), result.monthlyExpenses());
+        assertEquals(new BigDecimal("12000.0000"), result.netProfit());
     }
 
     @Test
@@ -215,16 +182,17 @@ class DashboardServiceTest {
         String email = "owner@example.com";
         Long organizationId = 40L;
 
-        Payment completedPayment = org.mockito.Mockito.mock(Payment.class);
-        Payment pendingPayment = org.mockito.Mockito.mock(Payment.class);
-        Payment failedPayment = org.mockito.Mockito.mock(Payment.class);
-        Payment anomalousPayment = org.mockito.Mockito.mock(Payment.class);
+        Payment completedPayment = mock(Payment.class);
+        Payment pendingPayment = mock(Payment.class);
+        Payment failedPayment = mock(Payment.class);
+        Payment anomalousPayment = mock(Payment.class);
 
-        when(userRepository.findByEmailIgnoreCase(email))
-                .thenReturn(Optional.of(user));
+        prepareOrganization(email, organizationId);
 
-        when(user.getOrganization()).thenReturn(organization);
-        when(organization.getId()).thenReturn(organizationId);
+        preparePaymentCurrency(completedPayment);
+        preparePaymentCurrency(pendingPayment);
+        preparePaymentCurrency(failedPayment);
+        preparePaymentCurrency(anomalousPayment);
 
         when(paymentRepository.findAllByOrganizationIdOrderByPaymentDateDesc(organizationId))
                 .thenReturn(List.of(
@@ -259,6 +227,38 @@ class DashboardServiceTest {
         when(anomalousPayment.getOriginalPayment()).thenReturn(null);
         when(anomalousPayment.isAnomaly()).thenReturn(true);
 
+        prepareForecast(email);
+
+        DashboardSummaryResponse result = dashboardService.summary(email);
+
+        assertEquals(new BigDecimal("20000.0000"), result.totalRevenue());
+    }
+
+    private void prepareOrganization(String email, Long organizationId) {
+        when(userRepository.findByEmailIgnoreCase(email))
+                .thenReturn(Optional.of(user));
+
+        when(user.getOrganization()).thenReturn(organization);
+        when(organization.getId()).thenReturn(organizationId);
+        when(organization.getCurrency()).thenReturn(CURRENCY);
+    }
+
+    private void prepareInvoiceCurrency(Invoice invoice) {
+        InvoiceIssueSnapshot snapshot = mock(InvoiceIssueSnapshot.class);
+
+        when(invoice.documentDetails()).thenReturn(snapshot);
+        when(snapshot.getIssuedCurrency()).thenReturn(CURRENCY);
+    }
+
+    private void preparePaymentCurrency(Payment payment) {
+        Invoice invoice = mock(Invoice.class);
+
+        prepareInvoiceCurrency(invoice);
+
+        when(payment.getInvoice()).thenReturn(invoice);
+    }
+
+    private void prepareForecast(String email) {
         when(forecastingService.getForecastForOrganization(organization))
                 .thenReturn(new CashFlowForecastResponse(
                         LocalDateTime.now(),
@@ -267,11 +267,5 @@ class DashboardServiceTest {
                         BigDecimal.ZERO));
 
         when(forecastingService.insights(email)).thenReturn(List.of());
-
-        DashboardSummaryResponse result = dashboardService.summary(email);
-
-        assertEquals(
-                new BigDecimal("20000.0000"),
-                result.totalRevenue());
     }
 }

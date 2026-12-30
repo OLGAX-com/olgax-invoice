@@ -1,3 +1,4 @@
+
 export interface MonthlyTrend {
   month: string
   revenue: number
@@ -17,6 +18,8 @@ export interface RecentInvoice {
 export interface DashboardSummary {
   totalRevenue: number
   outstandingBalance: number
+  overdueInvoiceCount: number
+  overdueAmount: number
   monthlyExpenses: number
   netProfit: number
   projected90DayGrowth: number
@@ -49,11 +52,18 @@ export interface FinancialReport {
 
 export interface NotificationAlert {
   id: number
-  type: 'PAYMENT_REMINDER' | 'SECURITY_ALERT' | 'ANOMALY_ALERT' | 'INVOICE_SENT'
+  type:
+    | 'PAYMENT_REMINDER'
+    | 'PAYMENT_CONFIRMED'
+    | 'SECURITY_ALERT'
+    | 'ANOMALY_ALERT'
+    | 'INVOICE_SENT'
   title: string
   message: string
   isRead: boolean
   createdAt: string
+  invoiceId?: number | null
+  paymentId?: number | null
 }
 
 export interface NotificationCenter {
