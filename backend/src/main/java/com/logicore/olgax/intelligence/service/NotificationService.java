@@ -7,6 +7,7 @@ import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
+import com.logicore.olgax.common.security.BranchScope;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.intelligence.dto.NotificationAlertDto;
 import com.logicore.olgax.intelligence.dto.NotificationCenterResponse;
@@ -17,6 +18,7 @@ import com.logicore.olgax.intelligence.entity.ReminderRule;
 import com.logicore.olgax.intelligence.repository.NotificationAlertRepository;
 import com.logicore.olgax.intelligence.repository.ReminderRuleRepository;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +30,12 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.function.Supplier;
+import jakarta.persistence.EntityManager;
+import org.hibernate.Session;
 
 /**
  * Provides the notification service service for the Intelligence module.
@@ -45,6 +52,7 @@ public class NotificationService {
     private final InvoiceRepository invoiceRepository;
     private final NotificationAlertRepository alertRepository;
     private final ReminderRuleRepository reminderRuleRepository;
+    private final EntityManager entityManager;
 
 /**
  * Executes the notification service operation for this service.
@@ -54,17 +62,49 @@ public class NotificationService {
  * @param alertRepository input supplied for the operation
  * @param reminderRuleRepository input supplied for the operation
  */
+    @Autowired
+    public NotificationService(
+            UserRepository userRepository,
+            ClientRepository clientRepository,
+            InvoiceRepository invoiceRepository,
+            NotificationAlertRepository alertRepository,
+            ReminderRuleRepository reminderRuleRepository,
+            EntityManager entityManager) {
+        this.userRepository = userRepository;
+        this.clientRepository = clientRepository;
+        this.invoiceRepository = invoiceRepository;
+        this.alertRepository = alertRepository;
+        this.reminderRuleRepository = reminderRuleRepository;
+        this.entityManager = entityManager;
+    }
+
     public NotificationService(
             UserRepository userRepository,
             ClientRepository clientRepository,
             InvoiceRepository invoiceRepository,
             NotificationAlertRepository alertRepository,
             ReminderRuleRepository reminderRuleRepository) {
-        this.userRepository = userRepository;
-        this.clientRepository = clientRepository;
-        this.invoiceRepository = invoiceRepository;
-        this.alertRepository = alertRepository;
-        this.reminderRuleRepository = reminderRuleRepository;
+        this(userRepository, clientRepository, invoiceRepository, alertRepository, reminderRuleRepository, null);
+    }
+
+    @Transactional
+    public void createClientNotification(User recipient, Client client, Invoice invoice,
+                                         NotificationAlert.AlertType type, String title, String message) {
+        if (client == null) return;
+        var alert = NotificationAlert.create(client.getOrganization(), recipient, client, type, title, message);
+        alert.setInvoice(invoice);
+        alertRepository.save(alert);
+    }
+
+    @Transactional
+    public void createAdminNotification(com.logicore.olgax.auth.entity.Organization organization,
+                                        Client client, String title, String message) {
+        if (organization == null) return;
+        userRepository.findAllByOrganizationIdOrderByFullNameAsc(organization.getId()).stream()
+                .filter(user -> user.getRole() == RoleType.ADMIN)
+                .forEach(admin -> alertRepository.save(
+                        NotificationAlert.create(organization, admin, null,
+                                NotificationAlert.AlertType.SECURITY_ALERT, title, message)));
     }
 
 /**
@@ -79,11 +119,10 @@ public class NotificationService {
         List<NotificationAlertDto> alerts;
         long unread;
         if (actor.getRole() == RoleType.CLIENT) {
-            Client client = getPortalClient(actor);
-            List<NotificationAlert> clientAlerts =
-                    alertRepository.findAllByOrganizationIdAndClientIdOrderByCreatedAtDesc(
-                            organizationId, client.getId());
-            var visible = clientAlerts.stream().filter(NotificationAlert::isVisibleToClient).toList();
+            var visible = withoutBranchFilter(() -> alertRepository
+                    .findClientPortalAlerts(actor.getId(), clientIds(actor)).stream()
+                    .filter(NotificationAlert::isVisibleToClient)
+                    .toList());
             unread = visible.stream().filter(alert -> !alert.isRead()).count();
             alerts = visible.stream().map(NotificationAlertDto::from).toList();
         } else {
@@ -107,10 +146,10 @@ public class NotificationService {
         Long organizationId = actor.getOrganization().getId();
         NotificationAlert alert;
         if (actor.getRole() == RoleType.CLIENT) {
-            Client client = getPortalClient(actor);
-            alert = alertRepository.findByIdAndOrganizationIdAndClientId(
-                            alertId, organizationId, client.getId())
+            alert = withoutBranchFilter(() -> alertRepository
+                            .findClientPortalAlert(alertId, actor.getId(), clientIds(actor))
                     .filter(NotificationAlert::isVisibleToClient)
+                    )
                     .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", alertId));
         } else {
             alert = alertRepository.findUserAlert(alertId, organizationId, actor.getId())
@@ -118,6 +157,25 @@ public class NotificationService {
         }
         alert.setRead(true);
         return NotificationAlertDto.from(alert);
+    }
+
+    @Transactional
+    public int markAllPortalRead(String email) {
+        User actor = getActor(email);
+        if (actor.getRole() != RoleType.CLIENT) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Client portal access is required");
+        }
+        return withoutBranchFilter(() -> {
+            int updated = 0;
+            for (NotificationAlert alert : alertRepository.findClientPortalAlerts(
+                    actor.getId(), clientIds(actor))) {
+                if (alert.isVisibleToClient() && !alert.isRead()) {
+                    alert.setRead(true);
+                    updated++;
+                }
+            }
+            return updated;
+        });
     }
 
 /**
@@ -208,10 +266,27 @@ public class NotificationService {
         alertRepository.save(alert);
     }
 
-    private Client getPortalClient(User actor) {
-        return clientRepository.findByPortalUserIdAndOrganizationId(
-                        actor.getId(), actor.getOrganization().getId())
-                .orElseThrow(() -> new ResourceNotFoundException("Client portal profile", "userId", actor.getId()));
+    private Collection<Long> clientIds(User actor) {
+        var ids = new LinkedHashSet<Long>();
+        withoutBranchFilter(() -> clientRepository.findAllByPortalUserId(actor.getId()))
+                .forEach(client -> ids.add(client.getId()));
+        if (actor.getEmail() != null && !actor.getEmail().isBlank()) {
+            withoutBranchFilter(() -> clientRepository.findAllByEmailIgnoreCase(actor.getEmail().trim()))
+                    .forEach(client -> ids.add(client.getId()));
+        }
+        return ids.isEmpty() ? List.of(-1L) : List.copyOf(ids);
+    }
+
+    private <T> T withoutBranchFilter(Supplier<T> operation) {
+        if (entityManager == null) return operation.get();
+        Session session = entityManager.unwrap(Session.class);
+        boolean branchFilterEnabled = session.getEnabledFilter(BranchScope.FILTER) != null;
+        if (branchFilterEnabled) session.disableFilter(BranchScope.FILTER);
+        try {
+            return operation.get();
+        } finally {
+            if (branchFilterEnabled) session.enableFilter(BranchScope.FILTER);
+        }
     }
 
     private User getActor(String email) {

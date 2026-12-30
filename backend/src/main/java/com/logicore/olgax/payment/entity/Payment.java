@@ -46,8 +46,7 @@ public class Payment {
         CASH,
         BANK_TRANSFER,
         STRIPE,
-        PAYPAL,
-        PAYHERE
+        PAYPAL
     }
 
     public enum PaymentStatus {

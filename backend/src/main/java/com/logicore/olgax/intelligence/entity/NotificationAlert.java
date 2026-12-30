@@ -44,7 +44,9 @@ public class NotificationAlert {
         PAYMENT_REMINDER,
         SECURITY_ALERT,
         ANOMALY_ALERT,
-        INVOICE_SENT
+        INVOICE_SENT,
+        QUOTATION_SENT,
+        QUOTATION_DECISION
     }
 
     @Id
@@ -70,8 +72,15 @@ public class NotificationAlert {
     private LocalDate reminderDate;
 
     public boolean isVisibleToClient() {
-        return user == null && invoice != null && invoice.isVisibleInPortal()
-                && client != null && client.getId().equals(invoice.getClient().getId());
+        if (client == null) {
+            return user != null && user.getRole() == com.logicore.olgax.auth.entity.RoleType.CLIENT;
+        }
+        if (user != null && (client.getPortalUser() == null
+                || !client.getPortalUser().getId().equals(user.getId()))) {
+            return false;
+        }
+        return invoice == null || (invoice.isVisibleInPortal()
+                && client.getId().equals(invoice.getClient().getId()));
     }
 
     @Enumerated(EnumType.STRING)

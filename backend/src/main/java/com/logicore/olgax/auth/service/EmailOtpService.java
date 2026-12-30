@@ -102,6 +102,23 @@ public class EmailOtpService {
                         + otp + "</strong></p>");
     }
 
+    public void sendInvitationEmail(String email, String fullName, String invitationUrl) {
+        sendHtmlOtpEmail(
+                email,
+                "",
+                "Invitation to the Olgax Client Portal",
+                "<p>Hello " + escapeHtml(fullName) + ",</p>"
+                        + "<p>You have been invited to the Olgax Client Portal.</p>"
+                        + "<p><a href=\"" + escapeHtml(invitationUrl) + "\">Accept invitation</a></p>"
+                        + "<p>This invitation expires in 48 hours.</p>");
+    }
+
+    private String escapeHtml(String value) {
+        if (value == null) return "";
+        return value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace("\"", "&quot;");
+    }
+
     private void sendHtmlOtpEmail(String email, String otp, String subject, String htmlBody) {
         String username = mailUsername == null ? "" : mailUsername.trim();
         String password = mailPassword == null ? "" : mailPassword.trim().replaceAll("\\s+", "");

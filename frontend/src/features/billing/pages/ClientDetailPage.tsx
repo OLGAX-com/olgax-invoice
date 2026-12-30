@@ -4,6 +4,7 @@
  * API integration: communicates with backend services through the shared Axios client or API routes.
  */
 import { useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Button, DataTable, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
@@ -35,6 +36,7 @@ interface Invoice {
 
 export function ClientDetailPage({ clientId }: { clientId: number }) {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const currency = user?.currency ?? 'USD'
   const [client, setClient] = useState<Client | null>(null)
   const [invoices, setInvoices] = useState<Invoice[]>([])
@@ -47,7 +49,7 @@ export function ClientDetailPage({ clientId }: { clientId: number }) {
       const { data } = await api.post<{ token: string }>('/org/invitations', {
         clientId: client.id, email: client.email, fullName: client.name,
       })
-      setInviteLink(`${window.location.origin}${window.location.pathname}#/accept-invitation?token=${data.token}`)
+      setInviteLink(`${window.location.origin}/accept-invite?token=${encodeURIComponent(data.token)}`)
     } catch (requestError) {
       setError(billingErrorMessage(requestError))
     }
@@ -73,7 +75,7 @@ export function ClientDetailPage({ clientId }: { clientId: number }) {
       <SectionHeading
         title={client.name}
         subtitle="Client profile and invoice history."
-        action={<Button variant="secondary" onClick={() => { window.location.hash = '/clients' }}>Back to clients</Button>}
+        action={<Button variant="secondary" onClick={() => navigate('/clients')}>Back to clients</Button>}
       />
       <div className="grid gap-4 sm:grid-cols-3">
         <MetricCard label="Total billed" value={money(client.totalBilled, currency)} />

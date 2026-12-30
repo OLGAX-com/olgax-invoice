@@ -9,7 +9,6 @@ import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
 import type { InvoiceOption, Payment, PaymentMethod, PaymentStatus } from '../types'
-import { AdminBankSlips } from '../components/AdminBankSlips'
 
 const paymentMethods: PaymentMethod[] = ['CASH', 'BANK_TRANSFER']
 
@@ -59,6 +58,18 @@ export function PaymentsPage() {
       })
       .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
   }, [])
+
+  useEffect(() => {
+    const refresh = () => {
+      void loadPayments().catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [loadPayments])
 
   const filteredPayments = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -214,12 +225,8 @@ export function PaymentsPage() {
         </DataTable>
       )}
 
-      {user?.role === 'ADMIN' && (
-          <AdminBankSlips onReviewed={loadPayments} />
-      )}
-
       <Dialog
-          open={recordOpen}
+        open={recordOpen}
         onOpenChange={(open) => {
           setRecordOpen(open)
           if (!open) resetRecord()

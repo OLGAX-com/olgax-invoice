@@ -20,6 +20,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 import static org.mockito.Mockito.mock;
@@ -61,8 +62,9 @@ class PaymentServiceTest {
     void setUp() {
         service = new PaymentService(
                 userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, false);
-        when(userRepository.findByEmailIgnoreCase("admin@example.test")).thenReturn(Optional.of(user));
-        when(user.getOrganization()).thenReturn(organization);
+        org.mockito.Mockito.lenient()
+                .when(userRepository.findByEmailIgnoreCase("admin@example.test")).thenReturn(Optional.of(user));
+        org.mockito.Mockito.lenient().when(user.getOrganization()).thenReturn(organization);
         when(organization.getId()).thenReturn(9L);
         invoice = Invoice.create(
                 organization, mock(Client.class), "INV-4", LocalDate.now(), LocalDate.now().plusDays(10));
@@ -129,6 +131,61 @@ class PaymentServiceTest {
                         com.logicore.olgax.payment.dto.GatewayCheckoutRequest.Provider.STRIPE));
         org.junit.jupiter.api.Assertions.assertTrue(result.demo());
         assertEquals(BigDecimal.ZERO, invoice.getAmountPaid());
+        verifyNoInteractions(paymentRepository);
+    }
+
+    @Test
+    void clientPortalPaymentSettlesInvoiceAndCreatesPayment() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        invoice.setIssuedAt(LocalDateTime.now());
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            payment.setId(12L);
+            return payment;
+        });
+
+        var response = service.payFromPortal(invoice,
+                com.logicore.olgax.payment.dto.GatewayCheckoutRequest.Provider.STRIPE);
+
+        assertEquals(Payment.PaymentStatus.COMPLETED, response.status());
+        assertEquals(Payment.PaymentMethod.STRIPE, response.paymentMethod());
+        assertEquals(new BigDecimal("100.00"), invoice.getAmountPaid());
+        assertEquals(Invoice.InvoiceStatus.PAID, invoice.getStatus());
+    }
+
+    @Test
+    void clientPortalCanRecordAPartialBankTransfer() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        invoice.setIssuedAt(LocalDateTime.now());
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            payment.setId(13L);
+            return payment;
+        });
+
+        var response = service.payFromPortal(
+                invoice, new BigDecimal("40.00"), Payment.PaymentMethod.BANK_TRANSFER);
+
+        assertEquals(Payment.PaymentStatus.PARTIAL, response.status());
+        assertEquals(Payment.PaymentMethod.BANK_TRANSFER, response.paymentMethod());
+        assertEquals(new BigDecimal("40.00"), response.amount());
+        assertEquals(new BigDecimal("40.00"), invoice.getAmountPaid());
+        assertEquals(Invoice.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus());
+    }
+
+    @Test
+    void clientPortalRejectsPaymentAboveRemainingBalance() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        invoice.setIssuedAt(LocalDateTime.now());
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+
+        assertThrows(ResponseStatusException.class, () -> service.payFromPortal(
+                invoice, new BigDecimal("100.01"), Payment.PaymentMethod.STRIPE));
         verifyNoInteractions(paymentRepository);
     }
 

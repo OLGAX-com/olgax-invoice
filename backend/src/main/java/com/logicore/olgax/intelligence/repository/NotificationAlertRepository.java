@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -25,6 +26,26 @@ public interface NotificationAlertRepository extends JpaRepository<NotificationA
 
     List<NotificationAlert> findAllByOrganizationIdAndClientIdOrderByCreatedAtDesc(
             Long organizationId, Long clientId);
+
+    @Query("""
+            select alert from NotificationAlert alert
+            where alert.user.id = :userId
+               or alert.client.id in :clientIds
+            order by alert.createdAt desc
+            """)
+    List<NotificationAlert> findClientPortalAlerts(
+            @Param("userId") Long userId,
+            @Param("clientIds") Collection<Long> clientIds);
+
+    @Query("""
+            select alert from NotificationAlert alert
+            where alert.id = :alertId
+              and (alert.user.id = :userId or alert.client.id in :clientIds)
+            """)
+    Optional<NotificationAlert> findClientPortalAlert(
+            @Param("alertId") Long alertId,
+            @Param("userId") Long userId,
+            @Param("clientIds") Collection<Long> clientIds);
 
     @Query("""
             select count(alert) from NotificationAlert alert

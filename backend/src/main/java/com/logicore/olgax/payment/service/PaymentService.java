@@ -2,6 +2,8 @@ package com.logicore.olgax.payment.service;
 
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
+import com.logicore.olgax.intelligence.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.logicore.olgax.auth.service.AuditLogService;
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
@@ -23,6 +25,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -41,25 +45,40 @@ public class PaymentService {
     private final PaymentRepository paymentRepository;
     private final PaymentAnomalyService anomalyService;
     private final AuditLogService auditLogService;
+    private final NotificationService notificationService;
     private final boolean demoCheckoutEnabled;
     private final ConcurrentHashMap<String, DemoCheckout> demoCheckouts = new ConcurrentHashMap<>();
 
 /**
  * Executes the payment service operation for this service.
  */
+    @Autowired
     public PaymentService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
             PaymentRepository paymentRepository,
             PaymentAnomalyService anomalyService,
             AuditLogService auditLogService,
+            NotificationService notificationService,
             @Value("${app.payment.demo-checkout-enabled:false}") boolean demoCheckoutEnabled) {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
         this.paymentRepository = paymentRepository;
         this.anomalyService = anomalyService;
         this.auditLogService = auditLogService;
+        this.notificationService = notificationService;
         this.demoCheckoutEnabled = demoCheckoutEnabled;
+    }
+
+    public PaymentService(
+            UserRepository userRepository,
+            InvoiceRepository invoiceRepository,
+            PaymentRepository paymentRepository,
+            PaymentAnomalyService anomalyService,
+            AuditLogService auditLogService,
+            boolean demoCheckoutEnabled) {
+        this(userRepository, invoiceRepository, paymentRepository, anomalyService,
+                auditLogService, null, demoCheckoutEnabled);
     }
 
 /**
@@ -147,6 +166,7 @@ public class PaymentService {
         auditLogService.record(
                 "PAYMENT_RECORDED", actor, "Payment", saved.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(saved);
     }
 
@@ -281,6 +301,7 @@ public class PaymentService {
         auditLogService.record(
                 "PAYMENT_ANOMALY_APPROVED", actor, "Payment", approved.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(approved);
     }
 
@@ -327,6 +348,54 @@ public class PaymentService {
                 request.provider(), Payment.PaymentStatus.PENDING));
         return new GatewayCheckoutResponse(reference, request.provider(),
                 invoice.outstanding(), invoice.documentDetails().getIssuedCurrency(), true);
+    }
+
+    @Transactional
+    public PaymentResponse payFromPortal(Invoice requestedInvoice, GatewayCheckoutRequest.Provider provider) {
+        Payment.PaymentMethod method = provider == GatewayCheckoutRequest.Provider.STRIPE
+                ? Payment.PaymentMethod.STRIPE : Payment.PaymentMethod.PAYPAL;
+        return payFromPortal(requestedInvoice, null, method);
+    }
+
+    @Transactional
+    public PaymentResponse payFromPortal(
+            Invoice requestedInvoice, BigDecimal requestedAmount, Payment.PaymentMethod method) {
+        if (!demoCheckoutEnabled) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Demo checkout is disabled");
+        }
+        Invoice invoice = invoiceRepository.findForPaymentByIdAndOrganizationId(
+                        requestedInvoice.getId(), requestedInvoice.getOrganization().getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", requestedInvoice.getId()));
+        if (!invoice.isVisibleInPortal()) {
+            throw new ResourceNotFoundException("Invoice", "id", invoice.getId());
+        }
+        requirePayable(invoice);
+
+        if (method != Payment.PaymentMethod.STRIPE && method != Payment.PaymentMethod.BANK_TRANSFER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a supported portal payment method");
+        }
+        BigDecimal amount = requestedAmount == null ? invoice.outstanding() : requestedAmount;
+        if (amount.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment amount must be greater than zero");
+        }
+        if (amount.compareTo(invoice.outstanding()) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Payment exceeds the invoice's remaining balance");
+        }
+        Payment payment = Payment.create(invoice.getOrganization(), invoice, amount, method);
+        payment.setBranchId(invoice.getBranchId());
+        payment.setGatewayReference(method == Payment.PaymentMethod.STRIPE
+                ? "DEMO-" + UUID.randomUUID() : null);
+        payment.setPaymentDate(LocalDateTime.now(ZoneOffset.UTC));
+        invoice.setAmountPaid(invoice.getAmountPaid().add(amount));
+        boolean paid = invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0;
+        invoice.setPaymentProgress(paid ? Invoice.PaymentProgress.PAID : Invoice.PaymentProgress.PARTIALLY_PAID);
+        invoice.setStatus(paid ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
+        payment.setStatus(paid ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.PARTIAL);
+
+        Payment saved = paymentRepository.save(payment);
+        notifyAdminPayment(invoice);
+        return PaymentResponse.from(saved);
     }
 
 /**
@@ -384,7 +453,18 @@ public class PaymentService {
         Payment payment = demoPayment(invoice, checkout, payload.gatewayReference());
         payment.setStatus(confirmed);
         payment.setPaymentDate(java.time.LocalDateTime.now());
+        invoiceRepository.save(invoice);
+        paymentRepository.save(payment);
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(payment);
+    }
+
+    private void notifyAdminPayment(Invoice invoice) {
+        if (notificationService == null || invoice == null || invoice.getClient() == null) return;
+        notificationService.createAdminNotification(invoice.getOrganization(), invoice.getClient(),
+                "Payment received",
+                "Payment received from " + invoice.getClient().getName()
+                        + " for invoice " + invoice.getInvoiceNumber());
     }
 
     private PaymentResponse flagPayment(Payment payment, User actor, List<String> reasons, String ipAddress) {

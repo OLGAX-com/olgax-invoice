@@ -105,26 +105,26 @@ class AuthServicePasswordResetTest {
         when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
                 .thenReturn(Optional.empty());
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        com.logicore.olgax.common.exception.ResourceNotFoundException exception = assertThrows(
+                com.logicore.olgax.common.exception.ResourceNotFoundException.class,
                 () -> authService.forgotPassword(new PasswordResetRequest(
                         user.getEmail(), RoleType.CLIENT, null, null)));
 
-        assertEquals("Reset request is invalid or expired", exception.getReason());
+        assertEquals("Account not found. Please register first.", exception.getMessage());
         verifyNoInteractions(emailOtpService);
     }
 
     @Test
-    void forgotPasswordFallsBackToTheOnlyAccountForAnEmail() {
+    void forgotPasswordDoesNotFallbackToAnotherRoleAccount() {
         when(userRepository.findByEmailIgnoreCaseAndRole(user.getEmail(), RoleType.CLIENT))
                 .thenReturn(Optional.empty());
         when(userRepository.findAllByEmailIgnoreCase(user.getEmail())).thenReturn(java.util.List.of(user));
-        when(emailOtpService.generateOtp()).thenReturn("123456");
 
-        authService.forgotPassword(new PasswordResetRequest(
-                user.getEmail(), RoleType.CLIENT, null, null));
+        assertThrows(com.logicore.olgax.common.exception.ResourceNotFoundException.class,
+                () -> authService.forgotPassword(new PasswordResetRequest(
+                        user.getEmail(), RoleType.CLIENT, null, null)));
 
-        verify(emailOtpService).sendPasswordResetOtpEmail(user.getEmail(), "123456", "Admin");
+        verifyNoInteractions(emailOtpService);
     }
 
     @Test

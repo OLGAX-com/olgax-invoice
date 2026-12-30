@@ -12,7 +12,6 @@ import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.config.JwtService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
 
@@ -55,8 +54,8 @@ class AuthServiceEmailVerificationTest {
                 .thenReturn(Optional.of(user));
         when(passwordEncoder.matches("correct-password", "encoded-password")).thenReturn(true);
 
-        ResponseStatusException exception = assertThrows(
-                ResponseStatusException.class,
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
                 () -> service.login(
                         new LoginRequest(
                                 user.getEmail(), "correct-password", RoleType.ADMIN,
@@ -64,7 +63,7 @@ class AuthServiceEmailVerificationTest {
                         "192.0.2.10"));
 
         assertEquals(
-                "Please verify your email address with the OTP sent to your inbox before logging in.",
-                exception.getReason());
+                "Email not verified yet. A new 6-digit OTP has been sent to your email.",
+                exception.getMessage());
     }
 }

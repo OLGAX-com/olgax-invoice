@@ -4,22 +4,12 @@
  * API integration: communicates with backend services through the shared Axios client or API routes.
  */
 import { useEffect, useState } from 'react'
-import { Badge, Button, Callout, DataTable, Dialog, EmptyState, Feedback, MetricCard, SectionHeading } from '../../../components/ui'
+import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
 import { AiQueryAssistant } from '../components/AiQueryAssistant'
 import type { PortalDashboard } from '../types'
-import { ClientBankSlips } from '../../payment/components/ClientBankSlips'
-import { PayHereCheckout } from '../../payment/components/PayHereCheckout'
-
-interface CheckoutResponse {
-  gatewayReference: string
-  provider: 'STRIPE' | 'PAYPAL'
-  amount: number
-  currency: string | null
-  demo: boolean
-}
 
 function invoiceStatus(status: string): 'success' | 'warning' | 'error' | 'neutral' {
   if (status === 'PAID') return 'success'
@@ -33,41 +23,96 @@ export function ClientPortalPage() {
   const currency = user?.currency ?? 'USD'
   const [dashboard, setDashboard] = useState<PortalDashboard | null>(null)
   const [error, setError] = useState('')
-  const [checkout, setCheckout] = useState<CheckoutResponse | null>(null)
-  const [checkoutProvider, setCheckoutProvider] = useState<'STRIPE' | 'PAYPAL'>('STRIPE')
+  const [success, setSuccess] = useState('')
+  const [checkoutInvoice, setCheckoutInvoice] = useState<PortalDashboard['invoices'][number] | null>(null)
+  const [paymentOption, setPaymentOption] = useState<'FULL' | 'PARTIAL'>('FULL')
+  const [paymentAmount, setPaymentAmount] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<'STRIPE' | 'BANK_TRANSFER'>('STRIPE')
+  const [checkoutError, setCheckoutError] = useState('')
   const [loadingInvoice, setLoadingInvoice] = useState<number | null>(null)
 
+  const loadDashboard = async () => {
+    try {
+      const { data } = await api.get<PortalDashboard>('/portal/dashboard', { params: { _: Date.now() } })
+      setDashboard(data)
+      setError('')
+    } catch (requestError: unknown) {
+      setError(billingErrorMessage(requestError))
+    }
+  }
+
   useEffect(() => {
-    api.get<PortalDashboard>('/portal/dashboard')
-      .then(({ data }) => setDashboard(data))
-      .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    void Promise.resolve().then(loadDashboard)
+    const interval = window.setInterval(() => void loadDashboard(), 15000)
+    const refreshOnFocus = () => void loadDashboard()
+    window.addEventListener('focus', refreshOnFocus)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refreshOnFocus)
+    }
   }, [])
 
-  const downloadPdf = async (invoiceId: number) => {
+  const decideQuotation = async (quotationId: number, accepted: boolean) => {
+    setError('')
+    try {
+      await api.post(`/portal/quotations/${quotationId}/${accepted ? 'accept' : 'reject'}`)
+      await loadDashboard()
+    } catch (requestError: unknown) {
+      setError(billingErrorMessage(requestError))
+    }
+  }
+
+  const handleDownloadPdf = async (invoiceId: number, invoiceNumber: string) => {
     setError('')
     try {
       const { data } = await api.get<Blob>(`/portal/invoices/${invoiceId}/pdf`, { responseType: 'blob' })
       const url = URL.createObjectURL(data)
       const link = document.createElement('a')
       link.href = url
-      link.download = `invoice-${invoiceId}.pdf`
+      link.download = `invoice-${invoiceNumber}.pdf`
       link.click()
-      URL.revokeObjectURL(url)
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (requestError: unknown) {
       setError(billingErrorMessage(requestError))
     }
   }
 
-  const startCheckout = async (invoiceId: number) => {
-    setError('')
-    setLoadingInvoice(invoiceId)
+  const openCheckout = (invoice: PortalDashboard['invoices'][number]) => {
+    setCheckoutInvoice(invoice)
+    setPaymentOption('FULL')
+    setPaymentAmount(invoice.amountDue.toString())
+    setPaymentMethod('STRIPE')
+    setCheckoutError('')
+  }
+
+  const closeCheckout = (open: boolean) => {
+    if (!open && loadingInvoice === null) {
+      setCheckoutInvoice(null)
+      setCheckoutError('')
+    }
+  }
+
+  const payInvoice = async () => {
+    if (!checkoutInvoice) return
+    const amount = paymentOption === 'FULL' ? checkoutInvoice.amountDue : Number(paymentAmount)
+    if (!Number.isFinite(amount) || amount <= 0 || amount > checkoutInvoice.amountDue) {
+      setCheckoutError(`Enter an amount greater than 0 and no more than ${money(checkoutInvoice.amountDue, checkoutInvoice.currency ?? currency)}.`)
+      return
+    }
+
+    setCheckoutError('')
+    setSuccess('')
+    setLoadingInvoice(checkoutInvoice.id)
     try {
-      const { data } = await api.post<CheckoutResponse>(`/portal/invoices/${invoiceId}/checkout`, {
-        provider: checkoutProvider,
+      await api.post(`/portal/invoices/${checkoutInvoice.id}/pay`, {
+        amount,
+        paymentMethod,
       })
-      setCheckout(data)
+      setCheckoutInvoice(null)
+      setSuccess(`Payment of ${money(amount, checkoutInvoice.currency ?? currency)} was recorded.`)
+      await loadDashboard()
     } catch (requestError: unknown) {
-      setError(billingErrorMessage(requestError))
+      setCheckoutError(billingErrorMessage(requestError))
     } finally {
       setLoadingInvoice(null)
     }
@@ -92,7 +137,9 @@ export function ClientPortalPage() {
     <div className="space-y-6">
       <SectionHeading title={`Welcome, ${dashboard?.clientName ?? user?.fullName ?? 'Client'}`}
         subtitle="Your invoices, payments, and account assistant." />
+      <div className="flex justify-end"><Button variant="secondary" onClick={() => void loadDashboard()}>Refresh</Button></div>
       {error && <Feedback type="error" message={error} />}
+      {success && <Feedback type="success" message={success} />}
       {!dashboard && !error && <p className="text-sm text-muted">Loading your portal...</p>}
       {dashboard && (
         <>
@@ -105,28 +152,37 @@ export function ClientPortalPage() {
           ))}
 
           <section className="space-y-3">
+            <h2 className="font-semibold text-text">Quotations</h2>
+            {dashboard.quotations.length
+              ? <DataTable headers={['Quotation', 'Issued', 'Valid until', 'Status', 'Total', 'Actions']}>
+                {dashboard.quotations.map((quotation) => (
+                  <tr key={quotation.id}>
+                    <td className="px-4 py-3 font-medium">{quotation.quotationNumber}</td>
+                    <td className="px-4 py-3">{quotation.issueDate}</td>
+                    <td className="px-4 py-3">{quotation.validUntil ?? '—'}</td>
+                    <td className="px-4 py-3"><Badge status={quotation.status === 'ACCEPTED' ? 'success' : quotation.status === 'REJECTED' ? 'error' : 'warning'} label={quotation.status} /></td>
+                    <td className="px-4 py-3">{money(quotation.grandTotal, quotation.currency ?? currency)}</td>
+                    <td className="px-4 py-3">
+                      {quotation.status === 'SENT' ? <div className="flex gap-2">
+                        <Button className="h-9 px-3" onClick={() => void decideQuotation(quotation.id, true)}>Accept</Button>
+                        <Button variant="destructive" className="h-9 px-3" onClick={() => void decideQuotation(quotation.id, false)}>Reject</Button>
+                      </div> : '—'}
+                    </td>
+                  </tr>
+                ))}
+              </DataTable>
+              : <EmptyState title="No quotations" description="Sent quotations for your account will appear here." />}
+          </section>
+
+          <section className="space-y-3">
             <h2 className="font-semibold text-text">Your invoices</h2>
-            {dashboard.demoCheckoutEnabled && <label className="flex max-w-xs flex-col gap-1.5 text-sm font-medium text-text">
-              Demo payment provider
-              <select value={checkoutProvider} onChange={(event) => setCheckoutProvider(event.target.value as 'STRIPE' | 'PAYPAL')}
-                className="h-[45px] rounded-input border border-border bg-surface px-3.5 text-sm">
-                <option value="STRIPE">Stripe</option>
-                <option value="PAYPAL">PayPal</option>
-              </select>
-            </label>}
             {dashboard.invoices.length
               ? <DataTable headers={['Invoice', 'Issued', 'Due date', 'Status', 'Total', 'Balance', 'Actions']}>
                 {dashboard.invoices.map((invoice) => {
-                  const canPay = dashboard.demoCheckoutEnabled && invoice.amountDue > 0
-                    && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
- const canPayHere =
-    import.meta.env.VITE_PAYHERE_ENABLED === 'true'
-    && invoice.amountDue > 0
-    && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
-    && ['LKR', 'USD'].includes(invoice.currency ?? currency)
-
-  return (
- <tr key={invoice.id}>
+                  const canPay = invoice.amountDue > 0
+                    && ['SENT', 'ISSUED', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
+                  return (
+                    <tr key={invoice.id}>
                       <td className="px-4 py-3 font-medium">{invoice.invoiceNumber}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.issueDate}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{invoice.dueDate}</td>
@@ -135,11 +191,12 @@ export function ClientPortalPage() {
                       <td className="px-4 py-3">{money(invoice.amountDue, invoice.currency ?? currency)}</td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap gap-2">
-                          <Button variant="secondary" className="h-9 px-3" onClick={() => void downloadPdf(invoice.id)}>PDF</Button>
+                          {invoice.status !== 'CANCELLED' && (
+                            <Button variant="secondary" className="h-9 px-3"
+                              onClick={() => void handleDownloadPdf(invoice.id, invoice.invoiceNumber)}>PDF</Button>
+                          )}
                           {canPay && <Button className="h-9 px-3" isLoading={loadingInvoice === invoice.id}
-                            onClick={() => void startCheckout(invoice.id)}>Demo checkout</Button>}{canPayHere && (
-  <PayHereCheckout invoiceId={invoice.id} />
-)}
+                            onClick={() => openCheckout(invoice)}>Pay Now</Button>}
                         </div>
                       </td>
                     </tr>
@@ -163,7 +220,9 @@ export function ClientPortalPage() {
                       label={payment.status} /></td>
                     <td className="px-4 py-3">{money(payment.amount, payment.currency ?? currency)}</td>
                     <td className="px-4 py-3">
-                      <Button variant="secondary" onClick={() => void downloadReceipt(payment.id)}>PDF receipt</Button>
+                      {['COMPLETED', 'PARTIAL'].includes(payment.status) && (
+                        <Button variant="secondary" onClick={() => void downloadReceipt(payment.id)}>PDF receipt</Button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -171,20 +230,94 @@ export function ClientPortalPage() {
               : <EmptyState title="No payments recorded" description="Payments against your invoices will appear here." />}
           </section>
 
-          <ClientBankSlips invoices={dashboard.invoices} />
-
           <AiQueryAssistant />
         </>
       )}
+      <Dialog
+        open={checkoutInvoice !== null}
+        onOpenChange={closeCheckout}
+        title={checkoutInvoice ? `Pay Invoice ${checkoutInvoice.invoiceNumber}` : 'Pay Invoice'}
+        description="Review the balance and choose how much to pay."
+      >
+        {checkoutInvoice && (
+          <div className="space-y-5">
+            <div className="flex justify-start">
+              <Badge status="warning" label="Demo / Sandbox Checkout" />
+            </div>
+            <dl className="grid gap-3 rounded-input border border-border bg-canvas p-4 text-sm sm:grid-cols-3">
+              <div>
+                <dt className="text-muted">Total Invoice Amount</dt>
+                <dd className="mt-1 font-semibold text-text">
+                  {money(checkoutInvoice.grandTotal, checkoutInvoice.currency ?? currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Already Paid</dt>
+                <dd className="mt-1 font-semibold text-text">
+                  {money(checkoutInvoice.amountPaid, checkoutInvoice.currency ?? currency)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted">Remaining Balance Due</dt>
+                <dd className="mt-1 font-semibold text-[#062356]">
+                  {money(checkoutInvoice.amountDue, checkoutInvoice.currency ?? currency)}
+                </dd>
+              </div>
+            </dl>
 
-      <Dialog open={checkout !== null} onOpenChange={(open) => { if (!open) setCheckout(null) }}
-        title="Demo checkout" description="This preview shows the checkout amount. Your balance stays the same.">
-        {checkout && (
-          <div className="space-y-4">
-            <Callout title={`${checkout.provider} demo`}>
-              Amount: {money(checkout.amount, checkout.currency ?? currency)}. Reference: {checkout.gatewayReference}.
-            </Callout>
-            <Button variant="secondary" onClick={() => setCheckout(null)}>Close</Button>
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-semibold text-text">Payment Option</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-input border border-border p-3">
+                <input type="radio" name="payment-option" checked={paymentOption === 'FULL'}
+                  onChange={() => setPaymentOption('FULL')} className="mt-1 accent-[#062356]" />
+                <span>
+                  <span className="block text-sm font-medium text-text">Pay Full Balance</span>
+                  <span className="text-sm text-muted">{money(checkoutInvoice.amountDue, checkoutInvoice.currency ?? currency)}</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-input border border-border p-3">
+                <input type="radio" name="payment-option" checked={paymentOption === 'PARTIAL'}
+                  onChange={() => {
+                    setPaymentOption('PARTIAL')
+                    setPaymentAmount('')
+                  }} className="mt-1 accent-[#062356]" />
+                <span className="text-sm font-medium text-text">Pay Partial Amount</span>
+              </label>
+              {paymentOption === 'PARTIAL' && (
+                <Input label="Payment amount" type="number" min="0.01" max={checkoutInvoice.amountDue} step="0.01"
+                  value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)}
+                  helperText={`Maximum: ${money(checkoutInvoice.amountDue, checkoutInvoice.currency ?? currency)}`} />
+              )}
+            </fieldset>
+
+            <fieldset className="space-y-2">
+              <legend className="mb-2 text-sm font-semibold text-text">Payment Method</legend>
+              <label className="flex cursor-pointer items-start gap-3 rounded-input border border-border p-3">
+                <input type="radio" name="payment-method" checked={paymentMethod === 'STRIPE'}
+                  onChange={() => setPaymentMethod('STRIPE')} className="mt-1 accent-[#062356]" />
+                <span className="text-sm text-text">Credit / Debit Card (Demo Gateway)</span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3 rounded-input border border-border p-3">
+                <input type="radio" name="payment-method" checked={paymentMethod === 'BANK_TRANSFER'}
+                  onChange={() => setPaymentMethod('BANK_TRANSFER')} className="mt-1 accent-[#062356]" />
+                <span className="text-sm text-text">Online Bank Transfer</span>
+              </label>
+            </fieldset>
+
+            {checkoutError && <Feedback type="error" message={checkoutError} />}
+            <div className="flex justify-end gap-3">
+              <Button variant="secondary" onClick={() => closeCheckout(false)} disabled={loadingInvoice !== null}>
+                Cancel
+              </Button>
+              <Button
+                className="bg-[#FACC15] font-semibold text-[#062356] hover:bg-[#EAB308]"
+                isLoading={loadingInvoice === checkoutInvoice.id}
+                loadingText="Processing..."
+                onClick={() => void payInvoice()}
+              >
+                Confirm Payment
+              </Button>
+            </div>
           </div>
         )}
       </Dialog>
