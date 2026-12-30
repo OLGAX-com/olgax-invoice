@@ -12,8 +12,11 @@ import com.logicore.olgax.billing.entity.QuotationItem;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
 import com.logicore.olgax.billing.repository.QuotationRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
+import com.logicore.olgax.intelligence.entity.NotificationAlert;
+import com.logicore.olgax.intelligence.service.NotificationService;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +44,7 @@ public class QuotationService {
     private final InvoiceService invoiceService;
     private final InvoicePdfService pdfs;
     private final AuditLogService auditLogService;
+    private final NotificationService notificationService;
 
 /**
  * Executes the quotation service operation for this service.
@@ -52,13 +56,15 @@ public class QuotationService {
  * @param pdfs input supplied for the operation
  * @param auditLogService input supplied for the operation
  */
+    @Autowired
     public QuotationService(
             UserRepository userRepository,
             QuotationRepository quotationRepository,
             InvoiceRepository invoiceRepository,
             BillingCalculationService billingCalculationService,
             InvoiceService invoiceService, InvoicePdfService pdfs,
-            AuditLogService auditLogService) {
+            AuditLogService auditLogService,
+            NotificationService notificationService) {
         this.userRepository = userRepository;
         this.quotationRepository = quotationRepository;
         this.invoiceRepository = invoiceRepository;
@@ -66,6 +72,18 @@ public class QuotationService {
         this.invoiceService = invoiceService;
         this.pdfs = pdfs;
         this.auditLogService = auditLogService;
+        this.notificationService = notificationService;
+    }
+
+    public QuotationService(
+            UserRepository userRepository,
+            QuotationRepository quotationRepository,
+            InvoiceRepository invoiceRepository,
+            BillingCalculationService billingCalculationService,
+            InvoiceService invoiceService, InvoicePdfService pdfs,
+            AuditLogService auditLogService) {
+        this(userRepository, quotationRepository, invoiceRepository, billingCalculationService,
+                invoiceService, pdfs, auditLogService, null);
     }
 
 /**
@@ -217,9 +235,20 @@ public class QuotationService {
             quotation.setAcceptanceEvidence(evidence.strip());
         }
         quotation.setStatus(next);
+        if (next == Quotation.QuotationStatus.SENT && notificationService != null) {
+            notificationService.createClientNotification(
+                    quotation.getClient().getPortalUser(), quotation.getClient(), null,
+                    NotificationAlert.AlertType.QUOTATION_SENT, "New quotation",
+                    "New quotation " + quotation.getQuotationNumber() + " sent for review.");
+        }
         auditLogService.record("QUOTATION_" + next.name(), actor, "Quotation", id.toString(),
                 ipAddress, null, null, "SUCCESS");
         return response(quotation);
+    }
+
+    @Transactional
+    public QuotationResponse sendQuotation(String identity, Long id, String ipAddress) {
+        return transition(identity, id, Quotation.QuotationStatus.SENT, null, ipAddress);
     }
 
     private void applyCalculation(Quotation quotation, QuotationRequest request,

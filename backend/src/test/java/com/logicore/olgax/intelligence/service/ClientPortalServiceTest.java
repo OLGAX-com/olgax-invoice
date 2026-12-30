@@ -7,6 +7,7 @@ import com.logicore.olgax.auth.repository.UserRepository;
 import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.entity.Invoice;
 import com.logicore.olgax.billing.entity.InvoiceIssueSnapshot;
+import com.logicore.olgax.billing.entity.Quotation;
 import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.billing.repository.InvoiceRepository;
 import com.logicore.olgax.billing.service.InvoicePdfService;
@@ -41,6 +42,12 @@ class ClientPortalServiceTest {
 
     @Mock
     private InvoiceRepository invoiceRepository;
+
+    @Mock
+    private QuotationRepository quotationRepository;
+
+    @Mock
+    private NotificationAlertRepository notificationAlertRepository;
 
     @Mock
     private PaymentRepository paymentRepository;
@@ -85,7 +92,7 @@ class ClientPortalServiceTest {
     @Test
     void invoicePdfLookupUsesTheAuthenticatedClientsOrganizationAndClientIds() {
         byte[] pdf = new byte[] { 1, 2, 3 };
-        when(invoiceRepository.findByIdAndOrganizationIdAndClientId(501L, 40L, 90L))
+        when(invoiceRepository.findByIdAndClientIdIn(501L, java.util.Set.of(90L)))
                 .thenReturn(Optional.of(invoice));
         when(invoice.isVisibleInPortal()).thenReturn(true);
         when(invoicePdfService.generate(invoice)).thenReturn(pdf);
@@ -93,12 +100,12 @@ class ClientPortalServiceTest {
         byte[] result = service.invoicePdf("client@example.test", 501L);
 
         assertArrayEquals(pdf, result);
-        verify(invoiceRepository).findByIdAndOrganizationIdAndClientId(501L, 40L, 90L);
+        verify(invoiceRepository).findByIdAndClientIdIn(501L, java.util.Set.of(90L));
     }
 
     @Test
     void draftOrUnpublishedPdfIsUnavailableEvenToItsClient() {
-        when(invoiceRepository.findByIdAndOrganizationIdAndClientId(501L, 40L, 90L))
+        when(invoiceRepository.findByIdAndClientIdIn(501L, java.util.Set.of(90L)))
                 .thenReturn(Optional.of(invoice));
 
         org.junit.jupiter.api.Assertions.assertThrows(com.logicore.olgax.common.exception.ResourceNotFoundException.class,
@@ -125,6 +132,7 @@ class ClientPortalServiceTest {
         Client emailMatchedClient = org.mockito.Mockito.mock(Client.class);
         Invoice issuedInvoice = org.mockito.Mockito.mock(Invoice.class);
         Invoice draftInvoice = org.mockito.Mockito.mock(Invoice.class);
+        Quotation sentQuotation = org.mockito.Mockito.mock(Quotation.class);
         InvoiceIssueSnapshot snapshot = org.mockito.Mockito.mock(InvoiceIssueSnapshot.class);
         EntityManager entityManager = org.mockito.Mockito.mock(EntityManager.class);
         Session session = org.mockito.Mockito.mock(Session.class);
@@ -162,10 +170,20 @@ class ClientPortalServiceTest {
         when(paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(40L, 91L))
                 .thenReturn(java.util.List.of());
         when(paymentService.isDemoCheckoutEnabled()).thenReturn(false);
+        when(quotationRepository.findAllByClientIdInAndStatusInOrderByIssueDateDesc(
+                org.mockito.ArgumentMatchers.eq(java.util.Set.of(90L, 91L)),
+                org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(java.util.List.of(sentQuotation));
+        when(sentQuotation.getId()).thenReturn(701L);
+        when(sentQuotation.getQuotationNumber()).thenReturn("QUO-701");
+        when(sentQuotation.getIssueDate()).thenReturn(java.time.LocalDate.now());
+        when(sentQuotation.getStatus()).thenReturn(Quotation.QuotationStatus.SENT);
+        when(sentQuotation.getGrandTotal()).thenReturn(new java.math.BigDecimal("125.00"));
+        when(sentQuotation.getCurrency()).thenReturn("USD");
         ClientPortalService dashboardService = new ClientPortalService(
-                userRepository, clientRepository, invoiceRepository, org.mockito.Mockito.mock(QuotationRepository.class),
+                userRepository, clientRepository, invoiceRepository, quotationRepository,
                 paymentRepository, invoicePdfService, paymentService,
-                org.mockito.Mockito.mock(NotificationAlertRepository.class), null, entityManager);
+                notificationAlertRepository, null, entityManager);
         var authentication = new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(
                 "client@example.test:CLIENT", null, java.util.List.of());
         org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
@@ -175,10 +193,18 @@ class ClientPortalServiceTest {
 
             assertEquals(1, dashboard.invoices().size());
             assertEquals(501L, dashboard.invoices().get(0).id());
+            assertEquals(1, dashboard.quotations().size());
+            assertEquals("QUO-701", dashboard.quotations().get(0).quotationNumber());
+            verify(quotationRepository).findAllByClientIdInAndStatusInOrderByIssueDateDesc(
+                    java.util.Set.of(90L, 91L), java.util.List.of(Quotation.QuotationStatus.SENT,
+                            Quotation.QuotationStatus.ACCEPTED, Quotation.QuotationStatus.REJECTED));
+            verify(notificationAlertRepository).findClientPortalAlerts(7L, java.util.Set.of(90L, 91L));
             verify(emailMatchedClient).setPortalUser(actor);
             verify(clientRepository).saveAll(java.util.List.of(emailMatchedClient));
-            verify(session).disableFilter(com.logicore.olgax.common.security.BranchScope.FILTER);
-            verify(session).enableFilter(com.logicore.olgax.common.security.BranchScope.FILTER);
+            org.mockito.Mockito.verify(session, org.mockito.Mockito.atLeastOnce())
+                    .disableFilter(com.logicore.olgax.common.security.BranchScope.FILTER);
+            org.mockito.Mockito.verify(session, org.mockito.Mockito.atLeastOnce())
+                    .enableFilter(com.logicore.olgax.common.security.BranchScope.FILTER);
         } finally {
             org.springframework.security.core.context.SecurityContextHolder.clearContext();
         }

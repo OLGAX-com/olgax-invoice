@@ -90,8 +90,7 @@ public class QuotationController {
 
     @PostMapping("/{id}/send")
     public QuotationResponse send(Authentication authentication, @PathVariable Long id, HttpServletRequest servlet) {
-        return quotationService.transition(authentication.getName(), id, Quotation.QuotationStatus.SENT,
-                null, servlet.getRemoteAddr());
+        return quotationService.sendQuotation(authentication.getName(), id, servlet.getRemoteAddr());
     }
 
     @PostMapping("/{id}/accept")

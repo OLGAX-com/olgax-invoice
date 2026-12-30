@@ -45,6 +45,7 @@ import java.util.Set;
 import java.util.LinkedHashSet;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.function.Supplier;
 
 /**
  * Provides the client portal service service for the Intelligence module.
@@ -211,26 +212,25 @@ public class ClientPortalService {
                 totalInvoiced, totalPaid, outstanding, portalInvoices, portalPayments,
                 paymentService.isDemoCheckoutEnabled(), List.copyOf(balances.values()),
                 ownQuotations(clients),
-                ownNotifications(clients));
+                ownNotifications(actor, clients));
     }
 
-    private List<NotificationAlertDto> ownNotifications(List<Client> clients) {
+    private List<NotificationAlertDto> ownNotifications(User actor, List<Client> clients) {
         if (notificationAlertRepository == null) return List.of();
-        return clients.stream()
-                .flatMap(client -> notificationAlertRepository
-                        .findAllByOrganizationIdAndClientIdOrderByCreatedAtDesc(
-                                client.getOrganization().getId(), client.getId()).stream())
+        Set<Long> clientIds = clients.stream().map(Client::getId).collect(java.util.stream.Collectors.toSet());
+        return withoutBranchFilter(() -> notificationAlertRepository.findClientPortalAlerts(
+                        actor.getId(), clientIds.isEmpty() ? Set.of(-1L) : clientIds)
+                .stream()
                 .filter(com.logicore.olgax.intelligence.entity.NotificationAlert::isVisibleToClient)
-                .sorted((a, b) -> b.getCreatedAt().compareTo(a.getCreatedAt()))
                 .map(NotificationAlertDto::from)
-                .toList();
+                .toList());
     }
 
     @Transactional
     public PortalQuotationDto decideQuotation(String email, Long quotationId, boolean accepted) {
         User actor = getActor(email);
         Set<Long> clientIds = resolveClientIds(actor);
-        Quotation quotation = quotationRepository.findById(quotationId)
+        Quotation quotation = withoutBranchFilter(() -> quotationRepository.findById(quotationId))
                 .orElseThrow(() -> new ResourceNotFoundException("Quotation", "id", quotationId));
         if (!clientIds.contains(quotation.getClient().getId())) {
             throw new ResourceNotFoundException("Quotation", "id", quotationId);
@@ -250,10 +250,9 @@ public class ClientPortalService {
             notificationService.createAdminNotification(
                     quotation.getOrganization(), quotation.getClient(),
                     accepted ? "Quotation accepted" : "Quotation rejected",
-                    quotation.getQuotationNumber() + " was "
-                            + (accepted ? "accepted" : "rejected") + " by "
-                            + (actor.getFullName() == null || actor.getFullName().isBlank()
-                                    ? actor.getEmail() : actor.getFullName()) + ".");
+                    quotation.getClient().getName() + " "
+                            + (accepted ? "accepted" : "rejected") + " quotation "
+                            + quotation.getQuotationNumber());
         }
         return portalQuotation(quotation);
     }
@@ -262,9 +261,9 @@ public class ClientPortalService {
         if (quotationRepository == null) return List.of();
         Set<Long> clientIds = clients.stream().map(Client::getId).collect(java.util.stream.Collectors.toSet());
         if (clientIds.isEmpty()) return List.of();
-        return quotationRepository.findAllByClientIdInAndStatusInOrderByIssueDateDesc(
+        return withoutBranchFilter(() -> quotationRepository.findAllByClientIdInAndStatusInOrderByIssueDateDesc(
                         clientIds, List.of(Quotation.QuotationStatus.SENT,
-                                Quotation.QuotationStatus.ACCEPTED, Quotation.QuotationStatus.REJECTED))
+                                Quotation.QuotationStatus.ACCEPTED, Quotation.QuotationStatus.REJECTED)))
                 .stream().map(this::portalQuotation).toList();
     }
 
@@ -283,9 +282,29 @@ public class ClientPortalService {
  */
     @Transactional(readOnly = true)
     public byte[] invoicePdf(String email, Long invoiceId) {
-        Client client = resolveClient(email);
-        Invoice invoice = getClientInvoice(client, invoiceId);
+        User actor = getActor(email);
+        Invoice invoice = getClientInvoice(actor, invoiceId);
         return invoicePdfService.generate(invoice);
+    }
+
+    @Transactional(readOnly = true)
+    public PortalInvoicePdf invoicePdfDocument(String email, Long invoiceId) {
+        User actor = getActor(email);
+        Invoice invoice = getClientInvoice(actor, invoiceId);
+        return new PortalInvoicePdf(invoice.getInvoiceNumber(), invoicePdfService.generate(invoice));
+    }
+
+    public record PortalInvoicePdf(String invoiceNumber, byte[] content) {
+    }
+
+    @Transactional
+    public NotificationAlertDto markNotificationRead(String email, Long notificationId) {
+        return notificationService.markRead(email, notificationId);
+    }
+
+    @Transactional
+    public int markAllNotificationsRead(String email) {
+        return notificationService.markAllPortalRead(email);
     }
 
 /**
@@ -317,8 +336,7 @@ public class ClientPortalService {
     @Transactional
     public GatewayCheckoutResponse checkout(
             String email, Long invoiceId, GatewayCheckoutRequest.Provider provider) {
-        Client client = resolveClient(email);
-        Invoice invoice = getClientInvoice(client, invoiceId);
+        Invoice invoice = getClientInvoice(getActor(email), invoiceId);
         if (invoice.getStatus() != Invoice.InvoiceStatus.SENT
                 && invoice.getStatus() != Invoice.InvoiceStatus.PARTIALLY_PAID
                 && invoice.getStatus() != Invoice.InvoiceStatus.OVERDUE) {
@@ -329,11 +347,11 @@ public class ClientPortalService {
     }
 
     @Transactional
-    public PaymentResponse payInvoice(String email, Long invoiceId, GatewayCheckoutRequest.Provider provider) {
+    public PaymentResponse payInvoice(
+            String email, Long invoiceId, BigDecimal amount, Payment.PaymentMethod paymentMethod) {
         User actor = getActor(email);
-        Client client = resolveClients(actor).get(0);
-        Invoice invoice = getClientInvoice(client, invoiceId);
-        return paymentService.payFromPortal(invoice, provider);
+        Invoice invoice = getClientInvoice(actor, invoiceId);
+        return paymentService.payFromPortal(invoice, amount, paymentMethod);
     }
 
 /**
@@ -353,9 +371,10 @@ public class ClientPortalService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Client portal access is required");
         }
         var resolved = new LinkedHashMap<Long, Client>();
-        clientRepository.findAllByPortalUserId(actor.getId())
+        withoutBranchFilter(() -> clientRepository.findAllByPortalUserId(actor.getId()))
                 .forEach(client -> resolved.put(client.getId(), client));
-        var emailMatches = clientRepository.findAllByEmailIgnoreCase(actor.getEmail().trim());
+        var emailMatches = withoutBranchFilter(
+                () -> clientRepository.findAllByEmailIgnoreCase(actor.getEmail().trim()));
         var toSave = new java.util.ArrayList<Client>();
         for (Client client : emailMatches) {
             if (client.getPortalUser() == null) {
@@ -372,20 +391,19 @@ public class ClientPortalService {
     }
 
     private List<Invoice> findPortalInvoices(Set<Long> clientIds) {
-        if (entityManager == null) {
-            return invoiceRepository.findAllByClientIdInOrderByIssueDateDesc(clientIds);
-        }
+        return withoutBranchFilter(
+                () -> invoiceRepository.findAllByClientIdInOrderByIssueDateDesc(clientIds));
+    }
+
+    private <T> T withoutBranchFilter(Supplier<T> operation) {
+        if (entityManager == null) return operation.get();
         Session session = entityManager.unwrap(Session.class);
         boolean branchFilterEnabled = session.getEnabledFilter(BranchScope.FILTER) != null;
-        if (branchFilterEnabled) {
-            session.disableFilter(BranchScope.FILTER);
-        }
+        if (branchFilterEnabled) session.disableFilter(BranchScope.FILTER);
         try {
-            return invoiceRepository.findAllByClientIdInOrderByIssueDateDesc(clientIds);
+            return operation.get();
         } finally {
-            if (branchFilterEnabled) {
-                session.enableFilter(BranchScope.FILTER);
-            }
+            if (branchFilterEnabled) session.enableFilter(BranchScope.FILTER);
         }
     }
 
@@ -422,8 +440,9 @@ public class ClientPortalService {
     private List<Payment> ownPayments(List<Client> clients) {
         var payments = new LinkedHashMap<Long, Payment>();
         for (Client matched : clients) {
-            paymentRepository.findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
-                            matched.getOrganization().getId(), matched.getId()).stream()
+            withoutBranchFilter(() -> paymentRepository
+                            .findAllByOrganizationIdAndInvoiceClientIdOrderByPaymentDateDesc(
+                                    matched.getOrganization().getId(), matched.getId())).stream()
                     .forEach(payment -> payments.put(payment.getId(), payment));
         }
         return payments.values().stream()
@@ -438,17 +457,12 @@ public class ClientPortalService {
         return ids;
     }
 
-    private Invoice getClientInvoice(Client client, Long invoiceId) {
-        Invoice organizationInvoice = invoiceRepository.findByIdAndOrganizationIdAndClientId(
-                        invoiceId, client.getOrganization().getId(), client.getId())
+    private Invoice getClientInvoice(User actor, Long invoiceId) {
+        Set<Long> clientIds = resolveClientIds(actor);
+        return withoutBranchFilter(() -> invoiceRepository.findByIdAndClientIdIn(invoiceId, clientIds))
                 .filter(Invoice::isVisibleInPortal)
-                .orElse(null);
-        if (organizationInvoice != null) return organizationInvoice;
-        Set<Long> clientIds = resolveClientIds(client.getPortalUser());
-        return invoiceRepository.findByIdAndClientIdIn(invoiceId, clientIds)
                 .filter(invoice -> invoice.getStatus() != Invoice.InvoiceStatus.DRAFT)
                 .filter(invoice -> invoice.getStatus() != Invoice.InvoiceStatus.CANCELLED)
-                .filter(invoice -> invoice.getIssuedAt() != null)
                 .orElseThrow(() -> new ResourceNotFoundException("Invoice", "id", invoiceId));
     }
 
