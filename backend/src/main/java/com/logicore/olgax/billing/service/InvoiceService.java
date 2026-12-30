@@ -300,12 +300,12 @@ public class InvoiceService {
                     ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.SENT);
             auditLogService.record("INVOICE_ISSUED", actor, "Invoice", invoice.getId().toString(),
                     ipAddress, null, null, "SUCCESS");
-            if (notificationService != null && invoice.getClient().getPortalUser() != null) {
+            if (notificationService != null && invoice.getClient() != null) {
                 notificationService.createClientNotification(invoice.getClient().getPortalUser(),
                         invoice.getClient(), invoice, NotificationAlert.AlertType.INVOICE_SENT,
                         "New invoice",
-                        "New invoice " + invoice.getInvoiceNumber() + " for " + invoice.getGrandTotal()
-                                + " has been issued.");
+                        "New invoice " + invoice.getInvoiceNumber() + " issued for "
+                                + invoice.getGrandTotal());
             }
         }
         return response(invoice, false, null);

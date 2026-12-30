@@ -156,6 +156,40 @@ class PaymentServiceTest {
     }
 
     @Test
+    void clientPortalCanRecordAPartialBankTransfer() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        invoice.setIssuedAt(LocalDateTime.now());
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(invocation -> {
+            Payment payment = invocation.getArgument(0);
+            payment.setId(13L);
+            return payment;
+        });
+
+        var response = service.payFromPortal(
+                invoice, new BigDecimal("40.00"), Payment.PaymentMethod.BANK_TRANSFER);
+
+        assertEquals(Payment.PaymentStatus.PARTIAL, response.status());
+        assertEquals(Payment.PaymentMethod.BANK_TRANSFER, response.paymentMethod());
+        assertEquals(new BigDecimal("40.00"), response.amount());
+        assertEquals(new BigDecimal("40.00"), invoice.getAmountPaid());
+        assertEquals(Invoice.InvoiceStatus.PARTIALLY_PAID, invoice.getStatus());
+    }
+
+    @Test
+    void clientPortalRejectsPaymentAboveRemainingBalance() {
+        service = new PaymentService(
+                userRepository, invoiceRepository, paymentRepository, anomalyService, auditLogService, true);
+        invoice.setIssuedAt(LocalDateTime.now());
+        when(invoiceRepository.findForPaymentByIdAndOrganizationId(4L, 9L)).thenReturn(Optional.of(invoice));
+
+        assertThrows(ResponseStatusException.class, () -> service.payFromPortal(
+                invoice, new BigDecimal("100.01"), Payment.PaymentMethod.STRIPE));
+        verifyNoInteractions(paymentRepository);
+    }
+
+    @Test
     void refundReversesPaymentAndRestoresOutstandingInvoiceBalance() {
         Payment original = Payment.create(
                 organization, invoice, new BigDecimal("100.00"), Payment.PaymentMethod.CASH);

@@ -49,7 +49,7 @@ export interface FinancialReport {
 
 export interface NotificationAlert {
   id: number
-  type: 'PAYMENT_REMINDER' | 'SECURITY_ALERT' | 'ANOMALY_ALERT' | 'INVOICE_SENT'
+  type: 'PAYMENT_REMINDER' | 'SECURITY_ALERT' | 'ANOMALY_ALERT' | 'INVOICE_SENT' | 'QUOTATION_SENT' | 'QUOTATION_DECISION'
   title: string
   message: string
   isRead: boolean
@@ -74,7 +74,7 @@ export interface PortalInvoice {
   invoiceNumber: string
   issueDate: string
   dueDate: string
-  status: 'DRAFT' | 'SENT' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
+  status: 'DRAFT' | 'SENT' | 'ISSUED' | 'PARTIALLY_PAID' | 'PAID' | 'OVERDUE' | 'CANCELLED'
   grandTotal: number
   amountPaid: number
   amountDue: number

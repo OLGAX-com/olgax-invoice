@@ -62,7 +62,22 @@ export function NotificationsPage() {
   const markRead = async (alertId: number) => {
     setError('')
     try {
-      await api.put(`/notifications/${alertId}/read`)
+      await api.request({
+        method: user?.role === 'CLIENT' ? 'POST' : 'PUT',
+        url: user?.role === 'CLIENT'
+          ? `/portal/notifications/${alertId}/read`
+          : `/notifications/${alertId}/read`,
+      })
+      await load()
+    } catch (requestError: unknown) {
+      setError(billingErrorMessage(requestError))
+    }
+  }
+
+  const markAllRead = async () => {
+    setError('')
+    try {
+      await api.post('/portal/notifications/read-all')
       await load()
     } catch (requestError: unknown) {
       setError(billingErrorMessage(requestError))
@@ -94,6 +109,11 @@ export function NotificationsPage() {
       <SectionHeading title="Notifications" subtitle={`${center?.unreadCount ?? 0} unread alerts`} />
       {error && <Feedback type="error" message={error} />}
       {message && <Feedback type="success" message={message} />}
+      {user?.role === 'CLIENT' && (center?.unreadCount ?? 0) > 0 && (
+        <div className="flex justify-end">
+          <Button variant="secondary" onClick={() => void markAllRead()}>Mark all read</Button>
+        </div>
+      )}
       {center?.alerts.length
         ? <DataTable headers={['Type', 'Alert', 'Message', 'Created', 'Action']}>
           {center.alerts.map((alert) => (

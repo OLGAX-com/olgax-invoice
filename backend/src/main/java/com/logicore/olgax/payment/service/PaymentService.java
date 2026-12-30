@@ -166,7 +166,7 @@ public class PaymentService {
         auditLogService.record(
                 "PAYMENT_RECORDED", actor, "Payment", saved.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
-        notifyAdminPayment(saved.getAmount(), invoice);
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(saved);
     }
 
@@ -301,7 +301,7 @@ public class PaymentService {
         auditLogService.record(
                 "PAYMENT_ANOMALY_APPROVED", actor, "Payment", approved.getId().toString(),
                 ipAddress, null, null, "SUCCESS");
-        notifyAdminPayment(approved.getAmount(), invoice);
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(approved);
     }
 
@@ -352,6 +352,14 @@ public class PaymentService {
 
     @Transactional
     public PaymentResponse payFromPortal(Invoice requestedInvoice, GatewayCheckoutRequest.Provider provider) {
+        Payment.PaymentMethod method = provider == GatewayCheckoutRequest.Provider.STRIPE
+                ? Payment.PaymentMethod.STRIPE : Payment.PaymentMethod.PAYPAL;
+        return payFromPortal(requestedInvoice, null, method);
+    }
+
+    @Transactional
+    public PaymentResponse payFromPortal(
+            Invoice requestedInvoice, BigDecimal requestedAmount, Payment.PaymentMethod method) {
         if (!demoCheckoutEnabled) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Demo checkout is disabled");
         }
@@ -363,20 +371,30 @@ public class PaymentService {
         }
         requirePayable(invoice);
 
-        BigDecimal amount = invoice.outstanding();
-        Payment.PaymentMethod method = provider == GatewayCheckoutRequest.Provider.STRIPE
-                ? Payment.PaymentMethod.STRIPE : Payment.PaymentMethod.PAYPAL;
+        if (method != Payment.PaymentMethod.STRIPE && method != Payment.PaymentMethod.BANK_TRANSFER) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Choose a supported portal payment method");
+        }
+        BigDecimal amount = requestedAmount == null ? invoice.outstanding() : requestedAmount;
+        if (amount.signum() <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Payment amount must be greater than zero");
+        }
+        if (amount.compareTo(invoice.outstanding()) > 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT, "Payment exceeds the invoice's remaining balance");
+        }
         Payment payment = Payment.create(invoice.getOrganization(), invoice, amount, method);
         payment.setBranchId(invoice.getBranchId());
-        payment.setGatewayReference("DEMO-" + UUID.randomUUID());
+        payment.setGatewayReference(method == Payment.PaymentMethod.STRIPE
+                ? "DEMO-" + UUID.randomUUID() : null);
         payment.setPaymentDate(LocalDateTime.now(ZoneOffset.UTC));
-        payment.setStatus(Payment.PaymentStatus.COMPLETED);
         invoice.setAmountPaid(invoice.getAmountPaid().add(amount));
-        invoice.setPaymentProgress(Invoice.PaymentProgress.PAID);
-        invoice.setStatus(Invoice.InvoiceStatus.PAID);
+        boolean paid = invoice.getAmountPaid().compareTo(invoice.getGrandTotal()) >= 0;
+        invoice.setPaymentProgress(paid ? Invoice.PaymentProgress.PAID : Invoice.PaymentProgress.PARTIALLY_PAID);
+        invoice.setStatus(paid ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.PARTIALLY_PAID);
+        payment.setStatus(paid ? Payment.PaymentStatus.COMPLETED : Payment.PaymentStatus.PARTIAL);
 
         Payment saved = paymentRepository.save(payment);
-        notifyAdminPayment(saved.getAmount(), invoice);
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(saved);
     }
 
@@ -437,16 +455,16 @@ public class PaymentService {
         payment.setPaymentDate(java.time.LocalDateTime.now());
         invoiceRepository.save(invoice);
         paymentRepository.save(payment);
-        notifyAdminPayment(payment.getAmount(), invoice);
+        notifyAdminPayment(invoice);
         return PaymentResponse.from(payment);
     }
 
-    private void notifyAdminPayment(BigDecimal amount, Invoice invoice) {
+    private void notifyAdminPayment(Invoice invoice) {
         if (notificationService == null || invoice == null || invoice.getClient() == null) return;
         notificationService.createAdminNotification(invoice.getOrganization(), invoice.getClient(),
                 "Payment received",
-                "Payment received: " + invoice.getClient().getName() + " paid " + amount
-                        + " for invoice " + invoice.getInvoiceNumber() + ".");
+                "Payment received from " + invoice.getClient().getName()
+                        + " for invoice " + invoice.getInvoiceNumber());
     }
 
     private PaymentResponse flagPayment(Payment payment, User actor, List<String> reasons, String ipAddress) {
