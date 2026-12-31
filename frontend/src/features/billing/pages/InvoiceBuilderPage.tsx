@@ -4,6 +4,7 @@
  * API integration: communicates with backend services through the shared Axios client or API routes.
  */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Button, Callout, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
@@ -53,6 +54,7 @@ const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100)
 
 export function InvoiceBuilderPage({ invoiceId }: { invoiceId?: number }) {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const currency = user?.currency ?? 'USD'
   const [clients, setClients] = useState<Client[]>([])
   const [catalog, setCatalog] = useState<CatalogItem[]>([])
@@ -177,7 +179,7 @@ export function InvoiceBuilderPage({ invoiceId }: { invoiceId?: number }) {
         setDuplicate(data.matchingInvoiceNumber ?? 'an existing invoice')
         setDuplicateDialogOpen(true)
       } else {
-        window.location.hash = '/invoices'
+        navigate('/invoices')
       }
     } catch (requestError) {
       setError(billingErrorMessage(requestError))
@@ -201,7 +203,7 @@ export function InvoiceBuilderPage({ invoiceId }: { invoiceId?: number }) {
       <SectionHeading
         title={invoiceId ? 'Edit invoice draft' : 'Create invoice'}
         subtitle="Catalog prices, discounts, taxes, and totals are verified by the server."
-        action={<Button variant="secondary" onClick={() => { window.location.hash = '/invoices' }}>Back to invoices</Button>}
+        action={<Button variant="secondary" onClick={() => navigate('/invoices')}>Back to invoices</Button>}
       />
       {error && <Feedback type="error" message={error} />}
       <form className="space-y-6" onSubmit={(event) => void submit(event)}>

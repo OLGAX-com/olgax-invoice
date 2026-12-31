@@ -4,10 +4,11 @@
  * API integration: communicates with backend services through the shared Axios client or API routes.
  */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
-import { billingErrorMessage, money, navigateTo } from '../utils'
+import { billingErrorMessage, money } from '../utils'
 
 interface Client {
   id: number
@@ -20,6 +21,8 @@ interface Client {
   totalBilled: number
   outstandingBalance: number
   portalAccountEnabled: boolean
+  portalLinked?: boolean
+  portalInvitationPending?: boolean
   createdAt: string
 }
 
@@ -41,6 +44,7 @@ const emptyForm: ClientForm = {
 
 export function ClientsPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const currency = user?.currency ?? 'USD'
   const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState('')
@@ -58,9 +62,18 @@ export function ClientsPage() {
   }
 
   useEffect(() => {
-    api.get<Client[]>('/clients', { params: { search } })
-      .then(({ data }) => setClients(data))
-      .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    const refresh = () => {
+      void api.get<Client[]>('/clients', { params: { search } })
+        .then(({ data }) => setClients(data))
+        .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    refresh()
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
   }, [search])
 
   const totals = useMemo(() => clients.reduce(
@@ -115,7 +128,7 @@ export function ClientsPage() {
     try {
       await api.delete(`/clients/${pendingDelete.id}`)
       await loadClients()
-      setMessage(`${pendingDelete.name} was archived.`)
+      setMessage(`${pendingDelete.name} was permanently deleted.`)
       setPendingDelete(null)
     } catch (requestError) {
       setError(billingErrorMessage(requestError))
@@ -123,7 +136,28 @@ export function ClientsPage() {
   }
 
   const navigateToClient = (id: number) => {
-    navigateTo(`/clients/${id}`)
+    navigate(`/clients/${id}`)
+  }
+
+  const inviteToPortal = async (client: Client) => {
+    if (!client.email) {
+      setError('An email address is required to invite this client.')
+      return
+    }
+    setError('')
+    setMessage('')
+    try {
+      await api.post('/org/invitations', {
+        email: client.email,
+        fullName: client.name,
+        clientId: client.id,
+        role: 'CLIENT',
+      })
+      setMessage(`Portal invitation sent to ${client.email}.`)
+      await loadClients()
+    } catch (requestError) {
+      setError(billingErrorMessage(requestError))
+    }
   }
 
   return (
@@ -158,11 +192,19 @@ export function ClientsPage() {
               <td className="px-4 py-3">{money(client.totalBilled, currency)}</td>
               <td className="px-4 py-3">{money(client.outstandingBalance, currency)}</td>
               <td className="px-4 py-3"><Badge status={client.latePaymentCount > 0 ? 'warning' : 'success'} label={String(client.latePaymentCount)} /></td>
-              <td className="px-4 py-3">{client.portalAccountEnabled ? 'Enabled' : '—'}</td>
+              <td className="px-4 py-3">
+                {(client.portalLinked ?? client.portalAccountEnabled) ? (
+                  <Badge status="success" label="Portal Linked" />
+                ) : client.portalInvitationPending ? (
+                  <Badge status="warning" label="Invited" />
+                ) : (
+                  <Button variant="invite" className="h-9 px-3" onClick={() => void inviteToPortal(client)}>Invite to Portal</Button>
+                )}
+              </td>
               <td className="px-4 py-3">
                 <div className="flex gap-2">
-                  <Button variant="secondary" onClick={() => openEdit(client)}>Edit</Button>
-                  <Button variant="destructive" onClick={() => setPendingDelete(client)}>Archive</Button>
+                  <Button variant="secondary" className="h-9 px-3" onClick={() => openEdit(client)}>Edit</Button>
+                  <Button variant="destructive" className="h-9 px-3" onClick={() => setPendingDelete(client)}>Delete</Button>
                 </div>
               </td>
             </tr>
@@ -188,13 +230,13 @@ export function ClientsPage() {
       <Dialog
         open={pendingDelete !== null}
         onOpenChange={(open) => { if (!open) setPendingDelete(null) }}
-        title="Archive client"
-        description={pendingDelete ? `Archive ${pendingDelete.name}? Existing invoices and payments stay in the business records.` : ''}
+        title="Permanently delete client"
+        description={pendingDelete ? `Permanently delete ${pendingDelete.name} and associated billing records? This cannot be undone.` : ''}
       >
         {error && <Feedback type="error" message={error} />}
         <div className="flex justify-end gap-3">
           <Button variant="secondary" onClick={() => setPendingDelete(null)}>Cancel</Button>
-          <Button variant="destructive" onClick={() => void deleteClient()}>Archive client</Button>
+          <Button variant="destructive" onClick={() => void deleteClient()}>Delete permanently</Button>
         </div>
       </Dialog>
     </div>

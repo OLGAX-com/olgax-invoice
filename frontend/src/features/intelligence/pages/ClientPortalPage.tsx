@@ -3,8 +3,6 @@ import { useEffect, useState } from 'react'
 import {
   Badge,
   Button,
-  Callout,
-  Dialog,
   EmptyState,
   Feedback,
   SectionHeading,
@@ -12,19 +10,8 @@ import {
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
 import { billingErrorMessage, money } from '../../billing/utils'
-import { ClientBankSlips } from '../../payment/components/ClientBankSlips'
-import { PayHereCheckout } from '../../payment/components/PayHereCheckout'
 import { AiQueryAssistant } from '../components/AiQueryAssistant'
 import type { PortalDashboard } from '../types'
-
-interface CheckoutResponse {
-  gatewayReference: string
-  provider: 'STRIPE' | 'PAYPAL'
-  amount: number
-  currency: string | null
-  demo: boolean
-  checkoutUrl?: string | null
-}
 
 function invoiceStatus(status: string): 'success' | 'warning' | 'error' | 'neutral' {
   if (status === 'PAID') return 'success'
@@ -65,9 +52,6 @@ export function ClientPortalPage() {
 
   const [dashboard, setDashboard] = useState<PortalDashboard | null>(null)
   const [error, setError] = useState('')
-  const [checkout, setCheckout] = useState<CheckoutResponse | null>(null)
-  const [checkoutProvider, setCheckoutProvider] = useState<'STRIPE' | 'PAYPAL'>('STRIPE')
-  const [loadingInvoice, setLoadingInvoice] = useState<number | null>(null)
   const [loadingReceipt, setLoadingReceipt] = useState<number | null>(null)
 
   useEffect(() => {
@@ -120,24 +104,6 @@ export function ClientPortalPage() {
       setError(billingErrorMessage(requestError))
     } finally {
       setLoadingReceipt(null)
-    }
-  }
-
-  const startCheckout = async (invoiceId: number) => {
-    setError('')
-    setLoadingInvoice(invoiceId)
-
-    try {
-      const { data } = await api.post<CheckoutResponse>(
-        `/portal/invoices/${invoiceId}/checkout`,
-        { provider: checkoutProvider },
-      )
-
-      setCheckout(data)
-    } catch (requestError: unknown) {
-      setError(billingErrorMessage(requestError))
-    } finally {
-      setLoadingInvoice(null)
     }
   }
 
@@ -278,7 +244,7 @@ export function ClientPortalPage() {
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                 <SectionHeading
                   title="Your invoices"
-                  subtitle="Review invoices and manage outstanding payments."
+                  subtitle="Review your invoices and outstanding balances."
                 />
 
                 <span className="w-fit rounded-full border border-border bg-surface px-3 py-1 text-xs font-semibold text-muted">
@@ -286,123 +252,73 @@ export function ClientPortalPage() {
                 </span>
               </div>
 
-              {dashboard.demoCheckoutEnabled && (
-                <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="text-sm font-bold text-text">
-                      Demo payment provider
-                    </p>
-                    <p className="text-xs text-muted">
-                      Choose a provider for test checkout.
-                    </p>
-                  </div>
-
-                  <select
-                    value={checkoutProvider}
-                    onChange={(event) =>
-                      setCheckoutProvider(event.target.value as 'STRIPE' | 'PAYPAL')
-                    }
-                    className="h-9 w-full rounded-lg border border-border bg-background px-3 text-sm font-semibold text-text outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/10 sm:w-40"
-                  >
-                    <option value="STRIPE">Stripe</option>
-                    <option value="PAYPAL">PayPal</option>
-                  </select>
-                </div>
-              )}
-
               {sortedInvoices.length ? (
                 <div className="space-y-3">
-                  {sortedInvoices.map((invoice) => {
-                    const canPay = dashboard.demoCheckoutEnabled
-                      && invoice.amountDue > 0
-                      && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
+                  {sortedInvoices.map((invoice) => (
+                    <article
+                      key={invoice.id}
+                      className="group relative overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md"
+                    >
+                      <div className="absolute inset-y-0 left-0 w-1 bg-primary/0 transition-colors group-hover:bg-primary" />
 
-                    const canPayHere =
-                      import.meta.env.VITE_PAYHERE_ENABLED === 'true'
-                      && invoice.amountDue > 0
-                      && ['SENT', 'PARTIALLY_PAID', 'OVERDUE'].includes(invoice.status)
-                      && ['LKR', 'USD'].includes(invoice.currency ?? currency)
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h3 className="text-sm font-bold text-text">
+                              {invoice.invoiceNumber}
+                            </h3>
 
-                    return (
-                      <article
-                        key={invoice.id}
-                        className="group relative overflow-hidden rounded-xl border border-border bg-surface p-4 shadow-sm transition-all duration-200 hover:border-primary/40 hover:shadow-md"
-                      >
-                        <div className="absolute inset-y-0 left-0 w-1 bg-primary/0 transition-colors group-hover:bg-primary" />
-
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                          <div className="min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h3 className="text-sm font-bold text-text">
-                                {invoice.invoiceNumber}
-                              </h3>
-
-                              <Badge
-                                status={invoiceStatus(invoice.status)}
-                                label={readableStatus(invoice.status)}
-                              />
-                            </div>
-
-                            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-                              <span>Issued: {formatDate(invoice.issueDate)}</span>
-                              <span>Due: {formatDate(invoice.dueDate)}</span>
-                            </div>
+                            <Badge
+                              status={invoiceStatus(invoice.status)}
+                              label={readableStatus(invoice.status)}
+                            />
                           </div>
 
-                          <div className="rounded-lg bg-background px-3 py-2 sm:min-w-32 sm:text-right">
-                            <p className="text-xs font-medium text-muted">
-                              Invoice total
-                            </p>
-                            <p className="mt-0.5 text-lg font-bold tracking-tight text-text">
-                              {money(invoice.grandTotal, invoice.currency ?? currency)}
-                            </p>
+                          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+                            <span>Issued: {formatDate(invoice.issueDate)}</span>
+                            <span>Due: {formatDate(invoice.dueDate)}</span>
                           </div>
                         </div>
 
-                        <div className="my-3 border-t border-dashed border-border" />
-
-                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                          <div>
-                            <p className="text-xs font-medium text-muted">
-                              Remaining balance
-                            </p>
-
-                            <p className={`mt-0.5 text-base font-bold ${
-                              invoice.amountDue > 0
-                                ? 'text-warning'
-                                : 'text-success'
-                            }`}>
-                              {money(invoice.amountDue, invoice.currency ?? currency)}
-                            </p>
-                          </div>
-
-                          <div className="flex flex-wrap gap-2">
-                            <Button
-                              variant="secondary"
-                              className="h-9 rounded-lg border-border px-3 text-xs"
-                              onClick={() => void downloadPdf(invoice.id)}
-                            >
-                              Download PDF
-                            </Button>
-
-                            {canPay && (
-                              <Button
-                                className="h-9 rounded-lg px-4 text-xs"
-                                isLoading={loadingInvoice === invoice.id}
-                                onClick={() => void startCheckout(invoice.id)}
-                              >
-                                Demo checkout
-                              </Button>
-                            )}
-
-                            {canPayHere && (
-                              <PayHereCheckout invoiceId={invoice.id} />
-                            )}
-                          </div>
+                        <div className="rounded-lg bg-background px-3 py-2 sm:min-w-32 sm:text-right">
+                          <p className="text-xs font-medium text-muted">
+                            Invoice total
+                          </p>
+                          <p className="mt-0.5 text-lg font-bold tracking-tight text-text">
+                            {money(invoice.grandTotal, invoice.currency ?? currency)}
+                          </p>
                         </div>
-                      </article>
-                    )
-                  })}
+                      </div>
+
+                      <div className="my-3 border-t border-dashed border-border" />
+
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <p className="text-xs font-medium text-muted">
+                            Remaining balance
+                          </p>
+
+                          <p className={`mt-0.5 text-base font-bold ${
+                            invoice.amountDue > 0
+                              ? 'text-warning'
+                              : 'text-success'
+                          }`}>
+                            {money(invoice.amountDue, invoice.currency ?? currency)}
+                          </p>
+                        </div>
+
+                        <div className="flex flex-wrap gap-2">
+                          <Button
+                            variant="secondary"
+                            className="h-9 rounded-lg border-border px-3 text-xs"
+                            onClick={() => void downloadPdf(invoice.id)}
+                          >
+                            Download PDF
+                          </Button>
+                        </div>
+                      </div>
+                    </article>
+                  ))}
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-border bg-surface p-6">
@@ -518,8 +434,6 @@ export function ClientPortalPage() {
                 )}
               </div>
             </section>
-
-            <ClientBankSlips invoices={dashboard.invoices} />
           </div>
 
           <aside className="min-w-0 xl:sticky xl:top-5 xl:self-start">
@@ -548,42 +462,6 @@ export function ClientPortalPage() {
           </aside>
         </div>
       )}
-
-      <Dialog
-        open={checkout !== null}
-        onOpenChange={(open) => {
-          if (!open) setCheckout(null)
-        }}
-        title="Demo checkout"
-        description="This preview shows the checkout details. Your balance changes only after a confirmed payment."
-      >
-        {checkout && (
-          <div className="space-y-4">
-            <Callout title={`${checkout.provider} demo`}>
-              Amount: {money(checkout.amount, checkout.currency ?? currency)}.
-              Reference: {checkout.gatewayReference}.
-            </Callout>
-
-            {checkout.checkoutUrl && (
-              <a
-                className="block break-all rounded-xl border border-border bg-background p-4 text-sm font-medium text-link underline"
-                href={checkout.checkoutUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open checkout URL
-              </a>
-            )}
-
-            <Button
-              variant="secondary"
-              onClick={() => setCheckout(null)}
-            >
-              Close
-            </Button>
-          </div>
-        )}
-      </Dialog>
     </div>
   )
 }

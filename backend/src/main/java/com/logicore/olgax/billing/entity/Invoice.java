@@ -172,7 +172,7 @@ public class Invoice {
     }
 
     public boolean isVisibleInPortal() {
-        return publishedAt != null && issuedAt != null && status != InvoiceStatus.DRAFT
+        return issuedAt != null && status != InvoiceStatus.DRAFT
                 && status != InvoiceStatus.CANCELLED;
     }
 

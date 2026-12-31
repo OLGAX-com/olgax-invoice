@@ -4,10 +4,11 @@
  * API integration: communicates with backend services through the shared Axios client or API routes.
  */
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
 import api from '../../../lib/axios'
-import { billingErrorMessage, money, navigateTo } from '../utils'
+import { billingErrorMessage, money } from '../utils'
 
 interface Invoice {
   id: number
@@ -48,6 +49,7 @@ function badgeStatus(status: Invoice['status']): 'success' | 'warning' | 'error'
 
 export function InvoicesPage() {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const currency = user?.currency ?? 'USD'
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [statusFilter, setStatusFilter] = useState('')
@@ -83,6 +85,25 @@ export function InvoicesPage() {
         setTotalElements(data.totalElements)
       })
       .catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+  }, [statusFilter, search, page])
+
+  useEffect(() => {
+    const refresh = () => {
+      void api.get<InvoicePage>('/invoices/page', {
+        params: { status: statusFilter || undefined, search: search || undefined, page },
+      }).then(({ data }) => {
+        setInvoices(data.content)
+        setTotalPages(data.totalPages)
+        setTotalElements(data.totalElements)
+      }).catch((requestError: unknown) => setError(billingErrorMessage(requestError)))
+    }
+    const interval = window.setInterval(refresh, 15000)
+    const refreshOnFocus = () => refresh()
+    window.addEventListener('focus', refreshOnFocus)
+    return () => {
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refreshOnFocus)
+    }
   }, [statusFilter, search, page])
 
   const metrics = useMemo(() => invoices.reduce((result, invoice) => {
@@ -147,7 +168,10 @@ export function InvoicesPage() {
       <SectionHeading
         title="Invoices"
         subtitle="Review balances, send invoices, and download PDFs."
-        action={<Button onClick={() => navigateTo('/invoices/new')}>Create invoice</Button>}
+        action={<div className="flex gap-2">
+          <Button variant="secondary" onClick={() => void loadInvoices()}>Refresh</Button>
+          <Button onClick={() => navigate('/invoices/new')}>Create invoice</Button>
+        </div>}
       />
       {error && <Feedback type="error" message={error} />}
       {message && <Feedback type="success" message={message} />}
@@ -186,7 +210,7 @@ export function InvoicesPage() {
         }}>Clear</Button>
       </div>
       {invoices.length === 0 ? (
-        <EmptyState title="No invoices found" description="Create an invoice or change the status filter." action={<Button onClick={() => navigateTo('/invoices/new')}>Create invoice</Button>} />
+        <EmptyState title="No invoices found" description="Create an invoice or change the status filter." action={<Button onClick={() => navigate('/invoices/new')}>Create invoice</Button>} />
       ) : (
         <DataTable headers={['Invoice', 'Client', 'Issued', 'Due', 'Status', 'Total', 'Amount due', 'Actions']}>
           {invoices.map((invoice) => (
@@ -211,7 +235,7 @@ export function InvoicesPage() {
                     <Button variant="invite" isLoading={isLoading} onClick={() => void invoiceAction(invoice, 'issue')}>Issue</Button>
                   )}
                   {invoice.status === 'DRAFT' && (
-                    <Button variant="secondary" onClick={() => navigateTo(`/invoices/${invoice.id}/edit`)}>Edit</Button>
+                    <Button variant="secondary" onClick={() => navigate(`/invoices/${invoice.id}/edit`)}>Edit</Button>
                   )}
                   {invoice.status !== 'DRAFT' && invoice.status !== 'CANCELLED' && (
                     <>

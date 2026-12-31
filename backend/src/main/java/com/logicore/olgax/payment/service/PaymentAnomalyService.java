@@ -56,15 +56,8 @@ public class PaymentAnomalyService {
             reasons.add("Payment amount exceeds the invoice's remaining balance");
         }
 
-        String reference = payment.getGatewayReference();
-
-        if (reference == null || reference.isBlank()) {
-            reference = payment.getGatewayReferenceEvidence();
-        }
-
-        if (reference != null) {
-            reference = reference.strip();
-        }
+        String reference = payment.getGatewayReference() == null
+                ? payment.getGatewayReferenceEvidence() : payment.getGatewayReference();
         if (reference != null && !reference.isBlank()) {
             boolean duplicate = paymentRepository.existsByOrganizationAndGatewayReferenceValue(
                     payment.getOrganization().getId(), reference, payment.getId());

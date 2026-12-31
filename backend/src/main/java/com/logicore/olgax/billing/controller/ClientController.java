@@ -49,7 +49,7 @@ public class ClientController {
             Authentication authentication,
             @Valid @RequestBody ClientRequest request,
             HttpServletRequest servletRequest) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(
+        return ResponseEntity.ok().body(
                 clientService.create(authentication.getName(), request, servletRequest.getRemoteAddr()));
     }
 

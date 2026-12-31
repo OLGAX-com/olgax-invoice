@@ -2,6 +2,9 @@ package com.logicore.olgax.billing.service;
 
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.auth.repository.UserRepository;
+import com.logicore.olgax.intelligence.entity.NotificationAlert;
+import com.logicore.olgax.intelligence.service.NotificationService;
+import org.springframework.beans.factory.annotation.Autowired;
 import com.logicore.olgax.auth.service.AuditLogService;
 import com.logicore.olgax.billing.dto.InvoiceRequest;
 import com.logicore.olgax.billing.dto.InvoiceResponse;
@@ -47,11 +50,13 @@ public class InvoiceService {
     private final InvoicePdfService invoicePdfService;
     private final InvoiceDeliveryService delivery;
     private final AuditLogService auditLogService;
+    private final NotificationService notificationService;
     private final int paymentTermsDays;
 
 /**
  * Executes the invoice service operation for this service.
  */
+    @Autowired
     public InvoiceService(
             UserRepository userRepository,
             InvoiceRepository invoiceRepository,
@@ -60,6 +65,7 @@ public class InvoiceService {
             InvoicePdfService invoicePdfService,
             InvoiceDeliveryService delivery,
             AuditLogService auditLogService,
+            NotificationService notificationService,
             @Value("${app.invoice.payment-terms-days:30}") int paymentTermsDays) {
         this.userRepository = userRepository;
         this.invoiceRepository = invoiceRepository;
@@ -68,10 +74,24 @@ public class InvoiceService {
         this.invoicePdfService = invoicePdfService;
         this.delivery = delivery;
         this.auditLogService = auditLogService;
+        this.notificationService = notificationService;
         if (paymentTermsDays < 1 || paymentTermsDays > 365) {
             throw new IllegalArgumentException("Invoice payment terms must be between 1 and 365 days");
         }
         this.paymentTermsDays = paymentTermsDays;
+    }
+
+    public InvoiceService(
+            UserRepository userRepository,
+            InvoiceRepository invoiceRepository,
+            BillingCalculationService billingCalculationService,
+            DuplicateDetector duplicateDetector,
+            InvoicePdfService invoicePdfService,
+            InvoiceDeliveryService delivery,
+            AuditLogService auditLogService,
+            int paymentTermsDays) {
+        this(userRepository, invoiceRepository, billingCalculationService, duplicateDetector,
+                invoicePdfService, delivery, auditLogService, null, paymentTermsDays);
     }
 
 /**
@@ -280,6 +300,13 @@ public class InvoiceService {
                     ? Invoice.InvoiceStatus.PAID : Invoice.InvoiceStatus.SENT);
             auditLogService.record("INVOICE_ISSUED", actor, "Invoice", invoice.getId().toString(),
                     ipAddress, null, null, "SUCCESS");
+            if (notificationService != null && invoice.getClient() != null) {
+                notificationService.createClientNotification(invoice.getClient().getPortalUser(),
+                        invoice.getClient(), invoice, NotificationAlert.AlertType.INVOICE_SENT,
+                        "New invoice",
+                        "New invoice " + invoice.getInvoiceNumber() + " issued for "
+                                + invoice.getGrandTotal());
+            }
         }
         return response(invoice, false, null);
     }
@@ -316,6 +343,10 @@ public class InvoiceService {
     @Transactional
     public InvoiceResponse send(String identity, Long id, String ipAddress) {
         User actor = getActor(identity);
+        if (invoiceRepository.findByIdAndOrganizationId(id, actor.getOrganization().getId())
+                .filter(invoice -> invoice.getIssuedAt() == null).isPresent()) {
+            issue(identity, id, ipAddress);
+        }
         Invoice invoice = lockInvoice(actor.getOrganization().getId(), id);
         requireIssuedForDelivery(invoice);
         String recipient = invoice.getClient().getEmail();

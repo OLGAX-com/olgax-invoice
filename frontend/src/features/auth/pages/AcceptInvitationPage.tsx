@@ -5,12 +5,15 @@
  * Backend API: /invitations and authentication endpoints.
  */
 import { useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { Button, Feedback, Input } from '../../../components/ui'
 import api from '../../../lib/axios'
 import { errorMessage } from '../utils'
 
 export function AcceptInvitationPage() {
-  const token = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('token')
+  const location = useLocation()
+  const navigate = useNavigate()
+  const token = new URLSearchParams(location.search).get('token')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
@@ -21,7 +24,7 @@ export function AcceptInvitationPage() {
     setIsLoading(true)
     try {
       const { data } = await api.post<{ role: 'CLIENT' | 'MANAGER' }>('/auth/accept-invitation', { token, password })
-      window.location.replace(data.role === 'CLIENT' ? '#/portal/login' : '#/team/login')
+      navigate(data.role === 'CLIENT' ? '/portal/login' : '/team/login', { replace: true })
     } catch (requestError) {
       setError(errorMessage(requestError))
     } finally {

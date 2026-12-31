@@ -11,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Collection;
 
 public interface QuotationRepository extends JpaRepository<Quotation, Long> {
     Optional<Quotation> findByIdAndOrganizationId(Long id, Long organizationId);
@@ -20,6 +21,11 @@ public interface QuotationRepository extends JpaRepository<Quotation, Long> {
     Optional<Quotation> lockByIdAndOrganizationId(Long id, Long organizationId);
 
     List<Quotation> findAllByOrganizationIdOrderByIssueDateDesc(Long organizationId);
+
+    boolean existsByOrganizationIdAndClientId(Long organizationId, Long clientId);
+
+    List<Quotation> findAllByClientIdInAndStatusInOrderByIssueDateDesc(
+            Collection<Long> clientIds, Collection<Quotation.QuotationStatus> statuses);
 
     @Query("""
             select quotation from Quotation quotation

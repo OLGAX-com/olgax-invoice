@@ -17,6 +17,8 @@ public interface ClientRepository extends JpaRepository<Client, Long> {
 
     Optional<Client> findByPortalUserIdAndOrganizationId(Long portalUserId, Long organizationId);
 
+    List<Client> findAllByPortalUserId(Long portalUserId);
+
     Optional<Client> findByIdAndOrganizationId(Long id, Long organizationId);
 
     List<Client> findAllByOrganizationIdOrderByNameAsc(Long organizationId);
@@ -24,6 +26,8 @@ public interface ClientRepository extends JpaRepository<Client, Long> {
     boolean existsByEmailIgnoreCaseAndOrganizationId(String email, Long organizationId);
 
     Optional<Client> findFirstByEmailIgnoreCaseAndOrganizationId(String email, Long organizationId);
+
+    List<Client> findAllByEmailIgnoreCase(String email);
 
     boolean existsByOrganizationIdAndId(Long organizationId, Long id);
 }

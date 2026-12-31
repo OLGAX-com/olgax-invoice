@@ -8,6 +8,7 @@ import com.logicore.olgax.billing.repository.ClientRepository;
 import com.logicore.olgax.common.exception.ResourceNotFoundException;
 import com.logicore.olgax.common.security.CurrentUserAccess;
 import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,8 @@ public class InvitationService {
     private final UserRepository users;
     private final CurrentUserAccess access;
     private final PasswordEncoder passwords;
+    private final EmailOtpService emailOtpService;
+    private final String frontendUrl;
 
 /**
  * Executes the invitation service operation for Module 1.
@@ -50,13 +53,17 @@ public class InvitationService {
  * @param passwords the passwords used to complete this operation
  */
     public InvitationService(JdbcTemplate jdbc, OrganizationRepository organizations, ClientRepository clients,
-                             UserRepository users, CurrentUserAccess access, PasswordEncoder passwords) {
+                             UserRepository users, CurrentUserAccess access, PasswordEncoder passwords,
+                             EmailOtpService emailOtpService,
+                             @Value("${app.frontend-url:http://localhost:5173}") String frontendUrl) {
         this.jdbc = jdbc;
         this.organizations = organizations;
         this.clients = clients;
         this.users = users;
         this.access = access;
         this.passwords = passwords;
+        this.emailOtpService = emailOtpService;
+        this.frontendUrl = frontendUrl.endsWith("/") ? frontendUrl.substring(0, frontendUrl.length() - 1) : frontendUrl;
     }
 
 /**
@@ -109,6 +116,8 @@ public class InvitationService {
                     (token_hash, organization_id, client_id, branch_id, email, full_name, role, expires_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP(6) + INTERVAL 48 HOUR)
                 """, digest(token), organizationId, clientId, branchId, normalizedEmail, fullName.strip(), role.name());
+        emailOtpService.sendInvitationEmail(normalizedEmail, fullName.strip(),
+                frontendUrl + "/accept-invite?token=" + token);
         return token;
     }
 

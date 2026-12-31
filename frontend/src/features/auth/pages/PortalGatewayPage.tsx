@@ -4,6 +4,8 @@
  * Props/state: No dedicated props contract; state is local to this screen.
  * Backend API: /auth and portal routes.
  */
+import { Link } from 'react-router-dom'
+
 const adminFeatures = [
   'Invoices & quotations',
   'OCR expense tracking',
@@ -53,12 +55,12 @@ export function PortalGatewayPage() {
                 </li>
               ))}
             </ul>
-            <a
-              href="#/admin/login"
+            <Link
+              to="/admin/login"
               className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#062356] px-5 py-3 text-center text-sm font-semibold text-white transition-colors hover:bg-[#0A3278] focus:outline-none focus:ring-2 focus:ring-[#062356] focus:ring-offset-2"
             >
               Enter Admin Portal <span className="ml-2" aria-hidden="true">→</span>
-            </a>
+            </Link>
           </article>
 
           <article className="flex flex-col overflow-hidden rounded-2xl border border-border border-t-4 border-t-[#FACC15] bg-white p-8 shadow-[0_16px_45px_rgba(6,35,86,0.10)]">
@@ -80,12 +82,12 @@ export function PortalGatewayPage() {
                 </li>
               ))}
             </ul>
-            <a
-              href="#/portal/login"
+            <Link
+              to="/portal/login"
               className="inline-flex min-h-12 items-center justify-center rounded-lg bg-[#FACC15] px-5 py-3 text-center text-sm font-semibold text-[#062356] transition-colors hover:bg-[#EAB308] focus:outline-none focus:ring-2 focus:ring-[#062356] focus:ring-offset-2"
             >
               Enter Client Portal <span className="ml-2" aria-hidden="true">→</span>
-            </a>
+            </Link>
           </article>
         </section>
       </div>

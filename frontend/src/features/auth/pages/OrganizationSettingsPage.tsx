@@ -101,7 +101,7 @@ export function OrganizationSettingsPage() {
     try {
       const { data } = await api.post<{ token: string }>('/org/invitations', invite)
       setInvite({ fullName: '', email: '' })
-      setInviteLink(`${window.location.origin}${window.location.pathname}#/accept-invitation?token=${data.token}`)
+      setInviteLink(`${window.location.origin}/accept-invite?token=${encodeURIComponent(data.token)}`)
       setMessage('Invitation link created. Share it with the team member. It expires in 48 hours.')
     } catch (requestError) {
       setError(errorMessage(requestError))

@@ -167,6 +167,7 @@ export function NotificationsPage() {
   const [saving, setSaving] = useState(false)
   const [loading, setLoading] = useState(true)
   const [markingId, setMarkingId] = useState<number | null>(null)
+  const [markingAll, setMarkingAll] = useState(false)
   const [downloadingInvoiceId, setDownloadingInvoiceId] = useState<number | null>(null)
   const [downloadingReceiptId, setDownloadingReceiptId] = useState<number | null>(null)
   const [search, setSearch] = useState('')
@@ -201,7 +202,7 @@ export function NotificationsPage() {
   useEffect(() => {
     let active = true
 
-    const initialize = async () => {
+    const refresh = async () => {
       try {
         await load()
       } catch (requestError: unknown) {
@@ -211,10 +212,22 @@ export function NotificationsPage() {
       }
     }
 
-    void initialize()
+    void refresh()
+
+    const interval = window.setInterval(() => {
+      void refresh()
+    }, 15000)
+
+    const handleFocus = () => {
+      void refresh()
+    }
+
+    window.addEventListener('focus', handleFocus)
 
     return () => {
       active = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', handleFocus)
     }
   }, [load])
 
@@ -272,7 +285,9 @@ export function NotificationsPage() {
 
     try {
       await downloadPdf(
-        user?.role === 'CLIENT' ? `/portal/invoices/${invoiceId}/pdf` : `/invoices/${invoiceId}/pdf`,
+        user?.role === 'CLIENT'
+          ? `/portal/invoices/${invoiceId}/pdf`
+          : `/invoices/${invoiceId}/pdf`,
         `invoice-${invoiceId}.pdf`,
       )
       setMessage('Invoice PDF downloaded successfully.')
@@ -290,7 +305,9 @@ export function NotificationsPage() {
 
     try {
       await downloadPdf(
-        user?.role === 'CLIENT' ? `/portal/payments/${paymentId}/receipt` : `/payments/${paymentId}/receipt`,
+        user?.role === 'CLIENT'
+          ? `/portal/payments/${paymentId}/receipt`
+          : `/payments/${paymentId}/receipt`,
         `payment-receipt-${paymentId}.pdf`,
       )
       setMessage('Payment receipt downloaded successfully.')
@@ -314,6 +331,22 @@ export function NotificationsPage() {
       setError(billingErrorMessage(requestError))
     } finally {
       setMarkingId(null)
+    }
+  }
+
+  const markAllRead = async () => {
+    setError('')
+    setMessage('')
+    setMarkingAll(true)
+
+    try {
+      await api.post('/portal/notifications/read-all')
+      await load()
+      setMessage('All notifications marked as read successfully.')
+    } catch (requestError: unknown) {
+      setError(billingErrorMessage(requestError))
+    } finally {
+      setMarkingAll(false)
     }
   }
 
@@ -403,6 +436,19 @@ export function NotificationsPage() {
 
       {error && <Feedback type="error" message={error} />}
       {message && <Feedback type="success" message={message} />}
+
+      {user?.role === 'CLIENT' && unreadCount > 0 && (
+        <div className="flex justify-end">
+          <Button
+            variant="secondary"
+            isLoading={markingAll}
+            disabled={markingAll || markingId !== null}
+            onClick={() => void markAllRead()}
+          >
+            Mark all read
+          </Button>
+        </div>
+      )}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <SummaryCard
@@ -584,7 +630,7 @@ export function NotificationsPage() {
                             </Button>
                           )}
 
-                          {alert.paymentId != null && (user?.role === 'CLIENT' || user?.role === 'ADMIN' || user?.role === 'MANAGER') && (
+                          {alert.paymentId != null && (
                             <Button
                               variant="secondary"
                               className="h-9 rounded-lg px-3 text-xs"
@@ -601,7 +647,7 @@ export function NotificationsPage() {
                               variant="secondary"
                               className="h-9 rounded-lg px-3 text-xs"
                               isLoading={markingId === alert.id}
-                              disabled={markingId !== null}
+                              disabled={markingId !== null || markingAll}
                               onClick={() => void markRead(alert.id)}
                             >
                               Mark as read

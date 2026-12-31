@@ -202,12 +202,29 @@ export function DashboardPage() {
   const [error, setError] = useState('')
 
   useEffect(() => {
-    api
-      .get<DashboardSummary>('/dashboard/summary')
-      .then(({ data }) => setSummary(data))
-      .catch((requestError: unknown) =>
-        setError(billingErrorMessage(requestError))
-      )
+    let active = true
+
+    const refresh = () => {
+      void api
+        .get<DashboardSummary>('/dashboard/summary')
+        .then(({ data }) => {
+          if (active) setSummary(data)
+        })
+        .catch((requestError: unknown) => {
+          if (active) setError(billingErrorMessage(requestError))
+        })
+    }
+
+    refresh()
+
+    const interval = window.setInterval(refresh, 15000)
+    window.addEventListener('focus', refresh)
+
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
 
   return (

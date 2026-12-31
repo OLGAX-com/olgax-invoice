@@ -137,7 +137,7 @@ public class AuthService {
         String email = request.email().trim().toLowerCase();
         User admin = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.ADMIN).orElse(null);
         if (admin != null && admin.isEmailVerified()) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "An owner account with this email already exists");
+            throw new IllegalArgumentException("An account with this email already exists. Please sign in.");
         }
         Organization organization = admin == null ? null : admin.getOrganization();
         if (organization == null) {
@@ -189,6 +189,9 @@ public class AuthService {
         admin.setOtpCode(null);
         admin.setOtpExpiry(null);
         userRepository.saveAndFlush(admin);
+        if (role == RoleType.CLIENT) {
+            linkClientRecords(admin);
+        }
         auditLogService.record(
                 "EMAIL_VERIFIED", admin, "User", admin.getId().toString(),
                 null, null, null, "SUCCESS");
@@ -203,8 +206,18 @@ public class AuthService {
     @Transactional
     public RegistrationResponse registerClient(RegisterClientRequest request) {
         String email = request.email().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCaseAndRole(email, RoleType.CLIENT)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "A client account with this email already exists");
+        var existingClientUser = userRepository.findByEmailIgnoreCaseAndRole(email, RoleType.CLIENT).orElse(null);
+        if (existingClientUser != null) {
+            linkClientRecords(existingClientUser);
+            if (existingClientUser.isEmailVerified()) {
+                throw new IllegalArgumentException("An account with this email already exists. Please sign in.");
+            }
+            existingClientUser.setFullName(request.fullName().trim());
+            existingClientUser.setPasswordHash(passwordEncoder.encode(request.password()));
+            existingClientUser.setStatus(User.UserStatus.ACTIVE);
+            issueRegistrationOtp(email, List.of(existingClientUser));
+            return new RegistrationResponse(
+                    "OTP_REQUIRED", email, "A verification code has been sent to your email address.");
         }
 
         Organization organization = Organization.create(
@@ -221,6 +234,7 @@ public class AuthService {
         clientUser = userRepository.saveAndFlush(clientUser);
         ensureMembership(organization, clientUser, RoleType.CLIENT);
 
+        linkClientRecords(clientUser);
         Client client = Client.create(organization, request.companyName().trim(), email, null, null, null);
         client.setPortalUser(clientUser);
         clientRepository.saveAndFlush(client);
@@ -230,6 +244,18 @@ public class AuthService {
                 null, null, null, "SUCCESS");
         return new RegistrationResponse(
                 "OTP_REQUIRED", email, "A verification code has been sent to your email address.");
+    }
+
+    private void linkClientRecords(User clientUser) {
+        if (clientUser.getRole() != RoleType.CLIENT || clientUser.getEmail() == null) {
+            return;
+        }
+        for (Client client : clientRepository.findAllByEmailIgnoreCase(clientUser.getEmail().trim())) {
+            if (client.getPortalUser() == null) {
+                client.setPortalUser(clientUser);
+                clientRepository.save(client);
+            }
+        }
     }
 
 /**
@@ -262,26 +288,27 @@ public class AuthService {
  * @param ipAddress the ip address used to complete this operation
  * @return the result of the completed Module 1 operation
  */
-    @Transactional(noRollbackFor = ResponseStatusException.class)
+    @Transactional(noRollbackFor = {ResponseStatusException.class, IllegalStateException.class})
     public AuthResponse login(LoginRequest request, String ipAddress) {
         String email = request.email().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCaseAndRole(email, request.role()).orElse(null);
+        RoleType requestedRole = request.role() == null ? RoleType.ADMIN : request.role();
+        User user = userRepository.findByEmailIgnoreCaseAndRole(email, requestedRole).orElse(null);
         if (user == null) {
-            throw new ResourceNotFoundException("Account not found. No account exists with this email.");
+            throw new ResourceNotFoundException("Account not found. Please create an account first.");
+        }
+        if (!user.isEmailVerified()) {
+            issueRegistrationOtp(email, List.of(user));
+            loginAttemptRepository.save(LoginAttempt.create(
+                    user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
+                    false, "EMAIL_UNVERIFIED"));
+            throw new IllegalStateException(
+                    "Email not verified yet. A new 6-digit OTP has been sent to your email.");
         }
         if (!passwordEncoder.matches(request.password(), user.getPassword())) {
             loginAttemptRepository.save(LoginAttempt.create(
                     user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
                     false, "FAILED"));
-            throw new BadCredentialsException("Invalid username or password.");
-        }
-        if (!user.isEmailVerified()) {
-            loginAttemptRepository.save(LoginAttempt.create(
-                    user, email, ipAddress, request.location(), 0, LoginAttempt.RiskLevel.LOW,
-                    false, "EMAIL_UNVERIFIED"));
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Please verify your email address with the OTP sent to your inbox before logging in.");
+            throw new BadCredentialsException("Invalid email or password.");
         }
         if (!user.isEnabled()) {
             loginAttemptRepository.save(LoginAttempt.create(
@@ -425,6 +452,7 @@ public class AuthService {
             throw invalidPasswordResetRequest();
         }
         user.setPasswordHash(passwordEncoder.encode(request.newPassword()));
+        user.setEmailVerified(true);
         user.setOtpCode(null);
         user.setOtpExpiry(null);
         user.setResetTokenHash(null);
@@ -662,15 +690,9 @@ public class AuthService {
     private User findPasswordResetUser(PasswordResetRequest request) {
         String email = request.email().trim().toLowerCase();
         RoleType targetRole = request.role() == null ? RoleType.ADMIN : request.role();
-        User matchingRole = userRepository.findByEmailIgnoreCaseAndRole(email, targetRole).orElse(null);
-        if (matchingRole != null) {
-            return matchingRole;
-        }
-        List<User> accounts = userRepository.findAllByEmailIgnoreCase(email);
-        if (accounts.size() == 1) {
-            return accounts.get(0);
-        }
-        throw invalidPasswordResetRequest();
+        return userRepository.findByEmailIgnoreCaseAndRole(email, targetRole)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Account not found. Please register first."));
     }
 
     private boolean isPasswordResetOtpValid(User user, String otp) {
