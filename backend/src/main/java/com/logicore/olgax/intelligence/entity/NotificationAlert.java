@@ -1,3 +1,4 @@
+
 package com.logicore.olgax.intelligence.entity;
 
 import com.logicore.olgax.common.security.BranchScope;
@@ -7,6 +8,7 @@ import com.logicore.olgax.auth.entity.Organization;
 import com.logicore.olgax.auth.entity.User;
 import com.logicore.olgax.billing.entity.Client;
 import com.logicore.olgax.billing.entity.Invoice;
+import com.logicore.olgax.payment.entity.Payment;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -24,14 +26,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.time.LocalDateTime;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 
-/**
- * Provides the notification alert entity for the Intelligence module.
- *
- * @author Olgax development team
- */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "notification_alerts")
@@ -42,6 +39,7 @@ public class NotificationAlert {
 
     public enum AlertType {
         PAYMENT_REMINDER,
+        PAYMENT_CONFIRMED,
         SECURITY_ALERT,
         ANOMALY_ALERT,
         INVOICE_SENT,
@@ -68,6 +66,10 @@ public class NotificationAlert {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "invoice_id")
     private Invoice invoice;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "payment_id")
+    private Payment payment;
 
     private LocalDate reminderDate;
 
@@ -106,6 +108,7 @@ public class NotificationAlert {
             AlertType type,
             String title,
             String message) {
+
         NotificationAlert alert = new NotificationAlert();
         alert.organization = organization;
         alert.user = user;
@@ -114,6 +117,48 @@ public class NotificationAlert {
         alert.title = title;
         alert.message = message;
         alert.isRead = false;
+        return alert;
+    }
+
+    public static NotificationAlert createPaymentConfirmation(
+            Organization organization,
+            Client client,
+            Invoice invoice,
+            Payment payment,
+            String title,
+            String message) {
+
+        NotificationAlert alert = create(
+                organization,
+                null,
+                client,
+                AlertType.PAYMENT_CONFIRMED,
+                title,
+                message);
+
+        alert.invoice = invoice;
+        alert.payment = payment;
+
+        return alert;
+    }
+
+    public static NotificationAlert createPaymentReminder(
+            Organization organization,
+            Client client,
+            Invoice invoice,
+            String title,
+            String message) {
+
+        NotificationAlert alert = create(
+                organization,
+                null,
+                client,
+                AlertType.PAYMENT_REMINDER,
+                title,
+                message);
+
+        alert.invoice = invoice;
+
         return alert;
     }
 

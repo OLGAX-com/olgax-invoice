@@ -1,3 +1,4 @@
+
 package com.logicore.olgax.intelligence.service;
 
 import com.logicore.olgax.auth.entity.RoleType;
@@ -17,6 +18,7 @@ import com.logicore.olgax.intelligence.entity.NotificationAlert;
 import com.logicore.olgax.intelligence.entity.ReminderRule;
 import com.logicore.olgax.intelligence.repository.NotificationAlertRepository;
 import com.logicore.olgax.intelligence.repository.ReminderRuleRepository;
+import com.logicore.olgax.payment.entity.Payment;
 import org.springframework.http.HttpStatus;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -37,11 +39,6 @@ import java.util.function.Supplier;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 
-/**
- * Provides the notification service service for the Intelligence module.
- *
- * @author Olgax development team
- */
 @Service
 public class NotificationService {
 
@@ -54,14 +51,6 @@ public class NotificationService {
     private final ReminderRuleRepository reminderRuleRepository;
     private final EntityManager entityManager;
 
-/**
- * Executes the notification service operation for this service.
- * @param userRepository input supplied for the operation
- * @param clientRepository input supplied for the operation
- * @param invoiceRepository input supplied for the operation
- * @param alertRepository input supplied for the operation
- * @param reminderRuleRepository input supplied for the operation
- */
     @Autowired
     public NotificationService(
             UserRepository userRepository,
@@ -88,73 +77,85 @@ public class NotificationService {
     }
 
     @Transactional
-    public void createClientNotification(User recipient, Client client, Invoice invoice,
-                                         NotificationAlert.AlertType type, String title, String message) {
+    public void createClientNotification(
+            User recipient,
+            Client client,
+            Invoice invoice,
+            NotificationAlert.AlertType type,
+            String title,
+            String message) {
         if (client == null) return;
-        var alert = NotificationAlert.create(client.getOrganization(), recipient, client, type, title, message);
+
+        var alert = NotificationAlert.create(
+                client.getOrganization(), recipient, client, type, title, message);
         alert.setInvoice(invoice);
         alertRepository.save(alert);
     }
 
     @Transactional
-    public void createAdminNotification(com.logicore.olgax.auth.entity.Organization organization,
-                                        Client client, String title, String message) {
+    public void createAdminNotification(
+            com.logicore.olgax.auth.entity.Organization organization,
+            Client client,
+            String title,
+            String message) {
         if (organization == null) return;
+
         userRepository.findAllByOrganizationIdOrderByFullNameAsc(organization.getId()).stream()
                 .filter(user -> user.getRole() == RoleType.ADMIN)
                 .forEach(admin -> alertRepository.save(
-                        NotificationAlert.create(organization, admin, null,
-                                NotificationAlert.AlertType.SECURITY_ALERT, title, message)));
+                        NotificationAlert.create(
+                                organization,
+                                admin,
+                                null,
+                                NotificationAlert.AlertType.SECURITY_ALERT,
+                                title,
+                                message)));
     }
 
-/**
- * Executes the list operation for this service.
- * @param email input supplied for the operation
- * @return the operation result
- */
     @Transactional(readOnly = true)
     public NotificationCenterResponse list(String email) {
         User actor = getActor(email);
         Long organizationId = actor.getOrganization().getId();
+
         List<NotificationAlertDto> alerts;
         long unread;
+
         if (actor.getRole() == RoleType.CLIENT) {
             var visible = withoutBranchFilter(() -> alertRepository
                     .findClientPortalAlerts(actor.getId(), clientIds(actor)).stream()
                     .filter(NotificationAlert::isVisibleToClient)
                     .toList());
+
             unread = visible.stream().filter(alert -> !alert.isRead()).count();
             alerts = visible.stream().map(NotificationAlertDto::from).toList();
         } else {
             List<NotificationAlert> userAlerts =
                     alertRepository.findUserAlerts(organizationId, actor.getId());
+
             unread = alertRepository.countUnreadUserAlerts(organizationId, actor.getId());
             alerts = userAlerts.stream().map(NotificationAlertDto::from).toList();
         }
+
         return new NotificationCenterResponse(unread, alerts);
     }
 
-/**
- * Executes the mark read operation for this service.
- * @param email input supplied for the operation
- * @param alertId input supplied for the operation
- * @return the operation result
- */
     @Transactional
     public NotificationAlertDto markRead(String email, Long alertId) {
         User actor = getActor(email);
         Long organizationId = actor.getOrganization().getId();
+
         NotificationAlert alert;
+
         if (actor.getRole() == RoleType.CLIENT) {
             alert = withoutBranchFilter(() -> alertRepository
                             .findClientPortalAlert(alertId, actor.getId(), clientIds(actor))
-                    .filter(NotificationAlert::isVisibleToClient)
-                    )
+                            .filter(NotificationAlert::isVisibleToClient))
                     .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", alertId));
         } else {
             alert = alertRepository.findUserAlert(alertId, organizationId, actor.getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Notification", "id", alertId));
         }
+
         alert.setRead(true);
         return NotificationAlertDto.from(alert);
     }
@@ -162,11 +163,15 @@ public class NotificationService {
     @Transactional
     public int markAllPortalRead(String email) {
         User actor = getActor(email);
+
         if (actor.getRole() != RoleType.CLIENT) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Client portal access is required");
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN, "Client portal access is required");
         }
+
         return withoutBranchFilter(() -> {
             int updated = 0;
+
             for (NotificationAlert alert : alertRepository.findClientPortalAlerts(
                     actor.getId(), clientIds(actor))) {
                 if (alert.isVisibleToClient() && !alert.isRead()) {
@@ -174,20 +179,16 @@ public class NotificationService {
                     updated++;
                 }
             }
+
             return updated;
         });
     }
 
-/**
- * Executes the save reminder rule operation for this service.
- * @param email input supplied for the operation
- * @param request input supplied for the operation
- * @return the operation result
- */
     @Transactional
     public ReminderRuleDto saveReminderRule(String email, ReminderRuleRequest request) {
         User actor = getActor(email);
         requireReminderManager(actor);
+
         ReminderRule rule = reminderRuleRepository.findByOrganizationId(actor.getOrganization().getId())
                 .orElseGet(() -> ReminderRule.create(
                         actor.getOrganization(),
@@ -196,44 +197,84 @@ public class NotificationService {
                         request.repeatEveryDays(),
                         request.minimumBalance(),
                         request.enabled()));
+
         rule.setDaysBeforeDue(request.daysBeforeDue());
         rule.setFirstOverdueAfterDays(request.firstOverdueAfterDays());
         rule.setRepeatEveryDays(request.repeatEveryDays());
         rule.setMinimumBalance(request.minimumBalance());
         rule.setEnabled(request.enabled());
+
         return ReminderRuleDto.from(reminderRuleRepository.save(rule));
     }
 
-/**
- * Executes the get reminder rule operation for this service.
- * @param email input supplied for the operation
- * @return the operation result
- */
     @Transactional(readOnly = true)
     public ReminderRuleDto getReminderRule(String email) {
         User actor = getActor(email);
         requireReminderManager(actor);
+
         return reminderRuleRepository.findByOrganizationId(actor.getOrganization().getId())
                 .map(ReminderRuleDto::from)
-                .orElseGet(() -> new ReminderRuleDto(3, 1, 7, DEFAULT_MINIMUM_BALANCE, false));
+                .orElseGet(() -> new ReminderRuleDto(
+                        3, 1, 7, DEFAULT_MINIMUM_BALANCE, false));
     }
 
-/**
- * Executes the check reminders operation for this service.
- */
+    @Transactional
+    public void createPaymentConfirmation(Payment payment) {
+        if (payment == null
+                || (payment.getStatus() != Payment.PaymentStatus.COMPLETED
+                && payment.getStatus() != Payment.PaymentStatus.PARTIAL)) {
+            return;
+        }
+
+        Invoice invoice = payment.getInvoice();
+
+        if (invoice == null || invoice.getClient() == null) {
+            return;
+        }
+
+        String title = "Payment received successfully";
+
+        String message = "We have received your payment of "
+                + payment.getAmount().toPlainString()
+                + " for invoice "
+                + invoice.getInvoiceNumber()
+                + " via "
+                + payment.getPaymentMethod()
+                + ".";
+
+        alertRepository.save(
+                NotificationAlert.createPaymentConfirmation(
+                        payment.getOrganization(),
+                        invoice.getClient(),
+                        invoice,
+                        payment,
+                        title,
+                        message));
+    }
+
     @Scheduled(cron = "0 */15 * * * *", zone = "UTC")
     @Transactional
     public void checkReminders() {
         for (ReminderRule rule : reminderRuleRepository.findAllByEnabledTrue()) {
             String timezone = rule.getOrganization().getTimezone();
-            var now = ZonedDateTime.now(timezone == null || timezone.isBlank()
-                    ? ZoneOffset.UTC : ZoneId.of(timezone));
+
+            var now = ZonedDateTime.now(
+                    timezone == null || timezone.isBlank()
+                            ? ZoneOffset.UTC
+                            : ZoneId.of(timezone));
+
             if (now.getHour() != 9) {
                 continue;
             }
+
             long organizationId = rule.getOrganization().getId();
-            for (Long invoiceId : invoiceRepository.findOutstandingInvoiceIds(organizationId, List.of(
-                    Invoice.InvoiceStatus.SENT, Invoice.InvoiceStatus.PARTIALLY_PAID, Invoice.InvoiceStatus.OVERDUE))) {
+
+            for (Long invoiceId : invoiceRepository.findOutstandingInvoiceIds(
+                    organizationId,
+                    List.of(
+                            Invoice.InvoiceStatus.SENT,
+                            Invoice.InvoiceStatus.PARTIALLY_PAID,
+                            Invoice.InvoiceStatus.OVERDUE))) {
                 invoiceRepository.findForPaymentByIdAndOrganizationId(invoiceId, organizationId)
                         .ifPresent(invoice -> createReminder(rule, invoice, now.toLocalDate()));
             }
@@ -241,26 +282,49 @@ public class NotificationService {
     }
 
     private void createReminder(ReminderRule rule, Invoice invoice, LocalDate today) {
-        if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
-                || invoice.outstanding().signum() <= 0 || invoice.outstanding().compareTo(rule.getMinimumBalance()) < 0) {
+        if (invoice.getStatus() == Invoice.InvoiceStatus.DRAFT
+                || invoice.getStatus() == Invoice.InvoiceStatus.CANCELLED
+                || invoice.outstanding().signum() <= 0
+                || invoice.outstanding().compareTo(rule.getMinimumBalance()) < 0) {
             return;
         }
+
         long daysUntilDue = ChronoUnit.DAYS.between(today, invoice.getDueDate());
         long daysOverdue = -daysUntilDue;
+
         boolean upcoming = daysUntilDue == rule.getDaysBeforeDue();
-        boolean overdue = daysOverdue > 0 && daysOverdue >= rule.getFirstOverdueAfterDays()
+
+        boolean overdue = daysOverdue > 0
+                && daysOverdue >= rule.getFirstOverdueAfterDays()
                 && (daysOverdue - rule.getFirstOverdueAfterDays()) % rule.getRepeatEveryDays() == 0;
+
         var type = NotificationAlert.AlertType.PAYMENT_REMINDER;
-        if ((!upcoming && !overdue) || alertRepository.existsByInvoiceIdAndReminderDateAndType(invoice.getId(), today, type)) {
+
+        if ((!upcoming && !overdue)
+                || alertRepository.existsByInvoiceIdAndReminderDateAndType(invoice.getId(), today, type)) {
             return;
         }
+
         Client client = invoice.getClient();
-        boolean portalRecipient = invoice.isVisibleInPortal() && client.getPortalUser() != null
+
+        boolean portalRecipient = invoice.isVisibleInPortal()
+                && client.getPortalUser() != null
                 && client.getPortalUser().isEnabled();
-        var alert = NotificationAlert.create(rule.getOrganization(), null, portalRecipient ? client : null, type,
+
+        var alert = NotificationAlert.create(
+                rule.getOrganization(),
+                null,
+                portalRecipient ? client : null,
+                type,
                 overdue ? "Overdue invoice payment" : "Upcoming invoice payment",
-                invoice.getInvoiceNumber() + " has " + invoice.outstanding().toPlainString()
-                        + " " + invoice.documentDetails().getIssuedCurrency() + " due on " + invoice.getDueDate() + ".");
+                invoice.getInvoiceNumber() + " has "
+                        + invoice.outstanding().toPlainString()
+                        + " "
+                        + invoice.documentDetails().getIssuedCurrency()
+                        + " due on "
+                        + invoice.getDueDate()
+                        + ".");
+
         alert.setInvoice(invoice);
         alert.setReminderDate(today);
         alertRepository.save(alert);
@@ -268,20 +332,26 @@ public class NotificationService {
 
     private Collection<Long> clientIds(User actor) {
         var ids = new LinkedHashSet<Long>();
+
         withoutBranchFilter(() -> clientRepository.findAllByPortalUserId(actor.getId()))
                 .forEach(client -> ids.add(client.getId()));
+
         if (actor.getEmail() != null && !actor.getEmail().isBlank()) {
             withoutBranchFilter(() -> clientRepository.findAllByEmailIgnoreCase(actor.getEmail().trim()))
                     .forEach(client -> ids.add(client.getId()));
         }
+
         return ids.isEmpty() ? List.of(-1L) : List.copyOf(ids);
     }
 
     private <T> T withoutBranchFilter(Supplier<T> operation) {
         if (entityManager == null) return operation.get();
+
         Session session = entityManager.unwrap(Session.class);
         boolean branchFilterEnabled = session.getEnabledFilter(BranchScope.FILTER) != null;
+
         if (branchFilterEnabled) session.disableFilter(BranchScope.FILTER);
+
         try {
             return operation.get();
         } finally {
@@ -297,7 +367,8 @@ public class NotificationService {
     private void requireReminderManager(User actor) {
         if (actor.getRole() != RoleType.ADMIN && actor.getRole() != RoleType.MANAGER) {
             throw new ResponseStatusException(
-                    HttpStatus.FORBIDDEN, "Only organization admins and managers can configure reminders");
+                    HttpStatus.FORBIDDEN,
+                    "Only organization admins and managers can configure reminders");
         }
     }
 }

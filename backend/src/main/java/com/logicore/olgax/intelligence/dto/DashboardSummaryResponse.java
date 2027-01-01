@@ -7,6 +7,8 @@ import java.util.List;
 public record DashboardSummaryResponse(
         BigDecimal totalRevenue,
         BigDecimal outstandingBalance,
+        long overdueInvoiceCount,
+        BigDecimal overdueAmount,
         BigDecimal monthlyExpenses,
         BigDecimal netProfit,
         BigDecimal projected90DayGrowth,

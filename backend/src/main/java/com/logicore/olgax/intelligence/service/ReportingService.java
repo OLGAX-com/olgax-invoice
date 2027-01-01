@@ -83,6 +83,7 @@ public class ReportingService {
  * @param branchId input supplied for the operation
  * @return the operation result
  */
+    @Transactional(readOnly = true)
     public FinancialReportResponse generate(String email, ReportType type, LocalDate from, LocalDate to, Long branchId) {
         User actor = getActor(email);
         LocalDate start = from == null ? LocalDate.of(1970, 1, 1) : from;

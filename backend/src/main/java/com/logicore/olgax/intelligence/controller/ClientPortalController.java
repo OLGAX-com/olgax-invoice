@@ -14,11 +14,11 @@ import com.logicore.olgax.payment.entity.Payment;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import java.math.BigDecimal;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import java.math.BigDecimal;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,11 +28,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Provides the client portal controller controller for the Intelligence module.
- *
- * @author Olgax development team
- */
 @RestController
 @RequestMapping("/api/portal")
 @PreAuthorize("hasRole('CLIENT')")
@@ -42,7 +37,8 @@ public class ClientPortalController {
     private final ScopedQueryAssistantService assistantService;
 
     public ClientPortalController(
-            ClientPortalService portalService, ScopedQueryAssistantService assistantService) {
+            ClientPortalService portalService,
+            ScopedQueryAssistantService assistantService) {
         this.portalService = portalService;
         this.assistantService = assistantService;
     }
@@ -53,17 +49,23 @@ public class ClientPortalController {
     }
 
     @PostMapping("/quotations/{id}/accept")
-    public PortalQuotationDto acceptQuotation(Authentication authentication, @PathVariable Long id) {
+    public PortalQuotationDto acceptQuotation(
+            Authentication authentication,
+            @PathVariable Long id) {
         return portalService.decideQuotation(authentication.getName(), id, true);
     }
 
     @PostMapping("/quotations/{id}/reject")
-    public PortalQuotationDto rejectQuotation(Authentication authentication, @PathVariable Long id) {
+    public PortalQuotationDto rejectQuotation(
+            Authentication authentication,
+            @PathVariable Long id) {
         return portalService.decideQuotation(authentication.getName(), id, false);
     }
 
     @PostMapping("/notifications/{id}/read")
-    public NotificationAlertDto markNotificationRead(Authentication authentication, @PathVariable Long id) {
+    public NotificationAlertDto markNotificationRead(
+            Authentication authentication,
+            @PathVariable Long id) {
         return portalService.markNotificationRead(authentication.getName(), id);
     }
 
@@ -73,14 +75,38 @@ public class ClientPortalController {
     }
 
     @GetMapping("/invoices/{id}/pdf")
-    public ResponseEntity<byte[]> invoicePdf(Authentication authentication, @PathVariable Long id) {
-        ClientPortalService.PortalInvoicePdf pdf = portalService.invoicePdfDocument(authentication.getName(), id);
+    public ResponseEntity<byte[]> invoicePdf(
+            Authentication authentication,
+            @PathVariable Long id) {
+
+        ClientPortalService.PortalInvoicePdf pdf =
+                portalService.invoicePdfDocument(authentication.getName(), id);
+
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment()
-                                .filename("invoice-" + pdf.invoiceNumber() + ".pdf").build().toString())
+                                .filename("invoice-" + pdf.invoiceNumber() + ".pdf")
+                                .build()
+                                .toString())
                 .body(pdf.content());
+    }
+
+    @GetMapping("/payments/{id}/receipt")
+    public ResponseEntity<byte[]> paymentReceipt(
+            Authentication authentication,
+            @PathVariable Long id) {
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(
+                        HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment()
+                                .filename("payment-receipt-" + id + ".pdf")
+                                .build()
+                                .toString())
+                .body(portalService.receipt(authentication.getName(), id));
     }
 
     @PostMapping("/invoices/{id}/checkout")
@@ -88,7 +114,11 @@ public class ClientPortalController {
             Authentication authentication,
             @PathVariable Long id,
             @Valid @RequestBody PortalCheckoutRequest request) {
-        return portalService.checkout(authentication.getName(), id, request.provider());
+
+        return portalService.checkout(
+                authentication.getName(),
+                id,
+                request.provider());
     }
 
     @PostMapping("/invoices/{id}/pay")
@@ -96,29 +126,28 @@ public class ClientPortalController {
             Authentication authentication,
             @PathVariable Long id,
             @Valid @RequestBody(required = false) PortalPaymentRequest request) {
+
         return portalService.payInvoice(
                 authentication.getName(),
                 id,
                 request == null ? null : request.amount(),
                 request == null || request.paymentMethod() == null
-                        ? Payment.PaymentMethod.STRIPE : request.paymentMethod());
-    }
-
-    @GetMapping("/payments/{id}/receipt")
-    public ResponseEntity<byte[]> receipt(Authentication authentication, @PathVariable Long id) {
-        return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("receipt-" + id + ".pdf").build().toString())
-                .body(portalService.receipt(authentication.getName(), id));
+                        ? Payment.PaymentMethod.STRIPE
+                        : request.paymentMethod());
     }
 
     @PostMapping("/assistant/query")
     public AssistantQueryResponse query(
-            Authentication authentication, @Valid @RequestBody AssistantQueryRequest request) {
-        return assistantService.answer(authentication.getName(), request.question());
+            Authentication authentication,
+            @Valid @RequestBody AssistantQueryRequest request) {
+
+        return assistantService.answer(
+                authentication.getName(),
+                request.question());
     }
 
-    public record PortalCheckoutRequest(@NotNull GatewayCheckoutRequest.Provider provider) {
+    public record PortalCheckoutRequest(
+            @NotNull GatewayCheckoutRequest.Provider provider) {
     }
 
     public record PortalPaymentRequest(
