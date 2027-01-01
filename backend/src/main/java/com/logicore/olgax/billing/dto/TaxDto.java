@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
+/** Carries TaxDto billing data. */
 public record TaxDto(
         Long id,
         @NotBlank @Size(max = 150) String name,

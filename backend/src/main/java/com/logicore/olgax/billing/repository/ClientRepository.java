@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.Optional;
 
+/** Provides persistence operations for Client records. */
 public interface ClientRepository extends JpaRepository<Client, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select client from Client client where client.id = :id and client.organization.id = :organizationId")

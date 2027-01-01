@@ -7,6 +7,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
+/** Carries QuotationResponse billing data. */
 public record QuotationResponse(
         Long id,
         String quotationNumber,

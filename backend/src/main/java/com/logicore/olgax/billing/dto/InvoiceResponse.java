@@ -6,6 +6,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Carries InvoiceResponse billing data. */
 public record InvoiceResponse(
         Long id,
         String invoiceNumber,

@@ -17,16 +17,12 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
-/**
- * Provides the tax entity for the Billing module.
- *
- * @author Olgax development team
- */
 @Entity
 @Table(name = "taxes")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** Represents a Tax billing record. */
 public class Tax {
 
     @Id

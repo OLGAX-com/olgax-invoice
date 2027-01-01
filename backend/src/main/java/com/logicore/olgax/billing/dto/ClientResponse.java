@@ -3,6 +3,7 @@ package com.logicore.olgax.billing.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+/** Carries ClientResponse billing data. */
 public record ClientResponse(
         Long id,
         String name,

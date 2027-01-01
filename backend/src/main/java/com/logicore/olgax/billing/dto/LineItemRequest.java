@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
+/** Carries LineItemRequest billing data. */
 public record LineItemRequest(
         Long pricingItemId,
         @NotBlank @Size(max = 1000) String description,

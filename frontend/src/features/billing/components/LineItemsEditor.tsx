@@ -1,8 +1,3 @@
-/**
- * Line Items Editor component/module.
- * Props are declared by the component types in this module.
- * API integration: no direct HTTP calls are made in this module.
- */
 import { useId } from 'react'
 import { Button, Input } from '../../../components/ui'
 import { emptyDraftLine, type CatalogItem, type DraftLine } from './lineItems'
@@ -13,6 +8,7 @@ interface LineItemsEditorProps {
   onChange: (lines: DraftLine[]) => void
 }
 
+/** Renders editable billing lines and catalog selection controls. */
 export function LineItemsEditor({ items, lines, onChange }: LineItemsEditorProps) {
   const listId = `catalog-items-${useId().replaceAll(':', '')}`
 

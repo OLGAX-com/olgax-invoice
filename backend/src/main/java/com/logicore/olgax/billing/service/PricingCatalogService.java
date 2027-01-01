@@ -34,12 +34,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Provides the pricing catalog service service for the Billing module.
- *
- * @author Olgax development team
- */
 @Service
+/** Provides PricingCatalog billing operations. */
 public class PricingCatalogService {
 
     private final UserRepository userRepository;

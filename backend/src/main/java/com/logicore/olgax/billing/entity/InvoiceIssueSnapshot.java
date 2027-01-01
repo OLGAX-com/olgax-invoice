@@ -4,13 +4,9 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
 import lombok.Getter;
 
-/**
- * Provides the invoice issue snapshot entity for the Billing module.
- *
- * @author Olgax development team
- */
 @Embeddable
 @Getter
+/** Represents a InvoiceIssueSnapshot billing record. */
 public class InvoiceIssueSnapshot {
     @Column(length = 200)
     private String issuerName;
