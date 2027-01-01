@@ -1,3 +1,4 @@
+/** Describes an item available in the billing pricing catalog. */
 export interface CatalogItem {
   id: number
   name: string
@@ -7,6 +8,7 @@ export interface CatalogItem {
   active: boolean
 }
 
+/** Represents one editable invoice or quotation line. */
 export interface DraftLine {
   key: string
   pricingItemId: number | null
@@ -16,6 +18,7 @@ export interface DraftLine {
   unitPrice: number
 }
 
+/** Creates an empty line with a unique key and default values. */
 export function emptyDraftLine(): DraftLine {
   return {
     key: crypto.randomUUID(),

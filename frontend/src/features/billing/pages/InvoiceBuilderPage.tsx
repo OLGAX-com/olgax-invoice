@@ -1,8 +1,3 @@
-/**
- * Invoice Builder Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
- */
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Button, Callout, Feedback, Input, SectionHeading } from '../../../components/ui'
@@ -52,6 +47,7 @@ interface InvoiceResponse {
 
 const roundMoney = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
 
+/** Renders invoice creation and draft editing. */
 export function InvoiceBuilderPage({ invoiceId }: { invoiceId?: number }) {
   const { user } = useAuth()
   const navigate = useNavigate()

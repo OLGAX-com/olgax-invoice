@@ -8,25 +8,12 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.Collection;
 
-/**
- * Provides the discount engine service for the Billing module.
- *
- * @author Olgax development team
- */
 @Service
+/** Provides DiscountEngine billing operations. */
 public class DiscountEngine {
 
     private static final BigDecimal HUNDRED = new BigDecimal("100");
 
-/**
- * Executes the calculate operation for this service.
- * @param discount input supplied for the operation
- * @param subtotal input supplied for the operation
- * @param totalQuantity input supplied for the operation
- * @param calculationDate input supplied for the operation
- * @param earlyPaymentEligible input supplied for the operation
- * @return the operation result
- */
     public BigDecimal calculate(
             Discount discount,
             BigDecimal subtotal,
@@ -49,15 +36,6 @@ public class DiscountEngine {
         return amount.min(subtotal).max(BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
     }
 
-/**
- * Executes the recommend best operation for this service.
- * @param discounts input supplied for the operation
- * @param subtotal input supplied for the operation
- * @param totalQuantity input supplied for the operation
- * @param date input supplied for the operation
- * @param earlyPaymentEligible input supplied for the operation
- * @return the operation result
- */
     public BestDiscount recommendBest(
             Collection<Discount> discounts,
             BigDecimal subtotal,
@@ -99,6 +77,7 @@ public class DiscountEngine {
         return amount.multiply(percent).divide(HUNDRED, 2, RoundingMode.HALF_UP);
     }
 
+/** Provides BestDiscount billing operations. */
     public record BestDiscount(Discount discount, BigDecimal amount) {
     }
 }

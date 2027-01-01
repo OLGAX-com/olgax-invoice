@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+/** Carries DiscountDto billing data. */
 public record DiscountDto(
         Long id,
         @NotBlank @Size(max = 150) String name,

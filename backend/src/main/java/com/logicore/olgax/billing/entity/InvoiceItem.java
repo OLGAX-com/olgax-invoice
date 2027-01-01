@@ -19,17 +19,13 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
-/**
- * Provides the invoice item entity for the Billing module.
- *
- * @author Olgax development team
- */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @Table(name = "invoice_items")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** Represents a InvoiceItem billing record. */
 public class InvoiceItem {
 
     @Id

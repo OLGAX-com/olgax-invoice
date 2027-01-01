@@ -28,14 +28,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Provides the quotation controller controller for the Billing module.
- *
- * @author Olgax development team
- */
 @RestController
 @RequestMapping("/api/quotations")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+/** Exposes REST operations for Quotation billing resources. */
 public class QuotationController {
 
     private final QuotationService quotationService;
@@ -122,5 +118,6 @@ public class QuotationController {
                 .body(quotationService.pdf(authentication.getName(), id));
     }
 
+/** Exposes REST operations for StatusRequest billing resources. */
     public record StatusRequest(@NotNull Quotation.QuotationStatus status, @Size(max = 500) String evidence) {}
 }

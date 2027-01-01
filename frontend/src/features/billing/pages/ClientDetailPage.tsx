@@ -1,8 +1,3 @@
-/**
- * Client Detail Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
- */
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, DataTable, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
@@ -34,6 +29,7 @@ interface Invoice {
   amountDue: number
 }
 
+/** Renders client details, invoices, and portal invitation actions. */
 export function ClientDetailPage({ clientId }: { clientId: number }) {
   const { user } = useAuth()
   const navigate = useNavigate()

@@ -23,12 +23,8 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Provides the client service service for the Billing module.
- *
- * @author Olgax development team
- */
 @Service
+/** Provides Client billing operations. */
 public class ClientService {
 
     private final ClientRepository clientRepository;
@@ -39,13 +35,6 @@ public class ClientService {
     private final NotificationService notificationService;
     private final JdbcTemplate jdbc;
 
-/**
- * Executes the client service operation for this service.
- * @param clientRepository input supplied for the operation
- * @param invoiceRepository input supplied for the operation
- * @param userRepository input supplied for the operation
- * @param auditLogService input supplied for the operation
- */
     public ClientService(
             ClientRepository clientRepository,
             InvoiceRepository invoiceRepository,
@@ -63,11 +52,6 @@ public class ClientService {
         this.jdbc = jdbc;
     }
 
-/**
- * Executes the list operation for this service.
- * @param email input supplied for the operation
- * @return the operation result
- */
     @Transactional(readOnly = true)
     public List<ClientResponse> list(String email) {
         return list(email, null, false);
@@ -93,25 +77,12 @@ public class ClientService {
                 .map(this::response).toList();
     }
 
-/**
- * Executes the get operation for this service.
- * @param email input supplied for the operation
- * @param clientId input supplied for the operation
- * @return the operation result
- */
     @Transactional(readOnly = true)
     public ClientResponse get(String email, Long clientId) {
         Client client = getClient(getActor(email).getOrganization().getId(), clientId);
         return response(client);
     }
 
-/**
- * Executes the create operation for this service.
- * @param email input supplied for the operation
- * @param request input supplied for the operation
- * @param ipAddress input supplied for the operation
- * @return the operation result
- */
     @Transactional
     public ClientResponse create(String email, ClientRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -173,14 +144,6 @@ public class ClientService {
         return response(saved);
     }
 
-/**
- * Executes the update operation for this service.
- * @param email input supplied for the operation
- * @param clientId input supplied for the operation
- * @param request input supplied for the operation
- * @param ipAddress input supplied for the operation
- * @return the operation result
- */
     @Transactional
     public ClientResponse update(String email, Long clientId, ClientRequest request, String ipAddress) {
         User actor = getActor(email);
@@ -202,12 +165,6 @@ public class ClientService {
         return response(client);
     }
 
-/**
- * Executes the delete operation for this service.
- * @param email input supplied for the operation
- * @param clientId input supplied for the operation
- * @param ipAddress input supplied for the operation
- */
     @Transactional
     public void delete(String email, Long clientId, String ipAddress) {
         User actor = getActor(email);

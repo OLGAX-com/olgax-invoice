@@ -21,12 +21,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Provides the billing calculation service service for the Billing module.
- *
- * @author Olgax development team
- */
 @Service
+/** Provides BillingCalculation billing operations. */
 public class BillingCalculationService {
 
     private static final int CURRENCY_SCALE = 2;
@@ -118,6 +114,7 @@ public class BillingCalculationService {
                 grandTotal);
     }
 
+/** Provides CalculatedLine billing operations. */
     public record CalculatedLine(
             PricingItem pricingItem,
             String description,
@@ -126,6 +123,7 @@ public class BillingCalculationService {
             BigDecimal lineTotal) {
     }
 
+/** Provides Calculation billing operations. */
     public record Calculation(
             Client client,
             List<CalculatedLine> lines,

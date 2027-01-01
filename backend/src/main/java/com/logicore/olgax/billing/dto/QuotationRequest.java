@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Carries QuotationRequest billing data. */
 public record QuotationRequest(
         @NotNull @Positive Long clientId,
         LocalDate issueDate,

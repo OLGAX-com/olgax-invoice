@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 
+/** Carries InvoiceRequest billing data. */
 public record InvoiceRequest(
         @NotNull @Positive Long clientId,
         LocalDate issueDate,

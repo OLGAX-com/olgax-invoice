@@ -25,14 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Provides the invoice controller controller for the Billing module.
- *
- * @author Olgax development team
- */
 @RestController
 @RequestMapping("/api/invoices")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+/** Exposes REST operations for Invoice billing resources. */
 public class InvoiceController {
 
     private final InvoiceService invoiceService;
@@ -64,6 +60,7 @@ public class InvoiceController {
         return new InvoicePage(results.getContent(), results.getTotalPages(), results.getTotalElements());
     }
 
+/** Exposes REST operations for InvoicePage billing resources. */
     public record InvoicePage(List<InvoiceResponse> content, int totalPages, long totalElements) {}
 
     @PostMapping
