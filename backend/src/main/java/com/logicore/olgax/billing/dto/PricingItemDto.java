@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
+/** Carries PricingItemDto billing data. */
 public record PricingItemDto(
         Long id,
         @NotBlank @Size(max = 200) String name,

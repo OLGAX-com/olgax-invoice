@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Collection;
 
+/** Provides persistence operations for Quotation records. */
 public interface QuotationRepository extends JpaRepository<Quotation, Long> {
     Optional<Quotation> findByIdAndOrganizationId(Long id, Long organizationId);
 

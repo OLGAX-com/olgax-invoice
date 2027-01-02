@@ -35,11 +35,6 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Provides the invoice entity for the Billing module.
- *
- * @author Olgax development team
- */
 @Entity
 @Filter(name = BranchScope.FILTER, condition = BranchScope.CONDITION, deduceAliasInjectionPoints = false)
 @FilterDef(name = BranchScope.FILTER, autoEnabled = true, parameters = {
@@ -51,8 +46,10 @@ import java.util.List;
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** Represents a Invoice billing record. */
 public class Invoice {
 
+/** Represents a InvoiceStatus billing record. */
     public enum InvoiceStatus {
         DRAFT,
         SENT,
@@ -62,6 +59,7 @@ public class Invoice {
         CANCELLED
     }
 
+/** Represents a PaymentProgress billing record. */
     public enum PaymentProgress {
         UNPAID,
         PARTIALLY_PAID,

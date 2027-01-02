@@ -17,16 +17,12 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
-/**
- * Provides the pricing item entity for the Billing module.
- *
- * @author Olgax development team
- */
 @Entity
 @Table(name = "pricing_items")
 @Getter
 @Setter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
+/** Represents a PricingItem billing record. */
 public class PricingItem {
 
     @Id

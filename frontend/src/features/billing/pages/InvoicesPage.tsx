@@ -1,8 +1,3 @@
-/**
- * Invoices Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
- */
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Badge, Button, DataTable, Dialog, EmptyState, Feedback, Input, MetricCard, SectionHeading } from '../../../components/ui'
@@ -47,6 +42,7 @@ function badgeStatus(status: Invoice['status']): 'success' | 'warning' | 'error'
   return 'neutral'
 }
 
+/** Renders the invoice list, status actions, and void workflow. */
 export function InvoicesPage() {
   const { user } = useAuth()
   const navigate = useNavigate()

@@ -2,14 +2,23 @@ package com.logicore.olgax.auth.service;
 
 import com.logicore.olgax.auth.entity.User;
 import jakarta.mail.MessagingException;
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.MailPreparationException;
+import org.springframework.mail.MailAuthenticationException;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 
+import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
+import java.util.Properties;
 import java.security.SecureRandom;
 import java.time.LocalDateTime;
 
@@ -28,7 +37,12 @@ public class EmailOtpService {
 
     private final JavaMailSender mailSender;
     private final String mailUsername;
-    private final String mailPassword;
+    private static final String GMAIL_HOST = "smtp.gmail.com";
+    private static final String CREDENTIAL_ERROR =
+            "Email delivery is unavailable. Check SPRING_MAIL_USERNAME (full email address) "
+                    + "and SPRING_MAIL_PASSWORD (Google App Password).";
+    private final boolean missingPassword;
+    private final JavaMailSender fallback;
     private final SecureRandom secureRandom = new SecureRandom();
 
 /**
@@ -38,9 +52,41 @@ public class EmailOtpService {
             JavaMailSender mailSender,
             @Value("${spring.mail.username:}") String mailUsername,
             @Value("${spring.mail.password:}") String mailPassword) {
-        this.mailSender = mailSender;
-        this.mailUsername = mailUsername;
-        this.mailPassword = mailPassword;
+        this.mailUsername = mailUsername == null ? "" : mailUsername.trim();
+        String password = mailPassword == null ? "" : mailPassword.replaceAll("\\s+", "");
+        this.missingPassword = password.isBlank();
+        if (mailSender instanceof JavaMailSenderImpl smtp && isGmail(smtp.getHost())) {
+            int port = smtp.getPort() == -1 ? 587 : smtp.getPort();
+            this.mailSender = gmailSender(smtp, password, port);
+            this.fallback = port == 587 ? gmailSender(smtp, password, 465) : null;
+        } else {
+            this.mailSender = mailSender;
+            this.fallback = null;
+        }
+    }
+
+    private static boolean isGmail(String host) {
+        if (host == null) return false;
+        String name = host.trim().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "")
+                .replaceFirst("/+$", "");
+        return name.equals("gmail.com") || name.equals(GMAIL_HOST);
+    }
+
+    private JavaMailSenderImpl gmailSender(JavaMailSenderImpl source, String password, int port) {
+        JavaMailSenderImpl sender = new JavaMailSenderImpl();
+        sender.setHost(GMAIL_HOST);
+        sender.setPort(port);
+        sender.setUsername(mailUsername);
+        sender.setPassword(password);
+        Properties settings = (Properties) source.getJavaMailProperties().clone();
+        // Use the JVM certificate authorities and verify the actual SMTP hostname.
+        settings.remove("mail.smtp.ssl.trust");
+        settings.setProperty("mail.smtp.ssl.checkserveridentity", "true");
+        settings.setProperty("mail.smtp.ssl.enable", Boolean.toString(port == 465));
+        settings.setProperty("mail.smtp.starttls.enable", Boolean.toString(port != 465));
+        settings.setProperty("mail.smtp.starttls.required", Boolean.toString(port != 465));
+        sender.setJavaMailProperties(settings);
+        return sender;
     }
 
 /**
@@ -120,22 +166,49 @@ public class EmailOtpService {
     }
 
     private void sendHtmlOtpEmail(String email, String otp, String subject, String htmlBody) {
-        String username = mailUsername == null ? "" : mailUsername.trim();
-        String password = mailPassword == null ? "" : mailPassword.trim().replaceAll("\\s+", "");
-        if (username.isBlank() || password.isBlank()) {
-            throw new IllegalStateException("Gmail SMTP credentials must be configured to send one-time codes");
+        if (mailUsername.isBlank() || missingPassword) {
+            throw new IllegalStateException(CREDENTIAL_ERROR);
+        }
+        try {
+            new InternetAddress(mailUsername, true).validate();
+        } catch (AddressException invalid) {
+            throw new IllegalStateException(CREDENTIAL_ERROR, invalid);
         }
         MimeMessage message = mailSender.createMimeMessage();
         try {
             MimeMessageHelper helper = new MimeMessageHelper(
                     message, false, StandardCharsets.UTF_8.name());
-            helper.setFrom(username);
+            helper.setFrom(mailUsername);
             helper.setTo(email);
             helper.setSubject(subject);
             helper.setText(htmlBody, true);
         } catch (MessagingException exception) {
             throw new MailPreparationException("Could not prepare OTP email", exception);
         }
-        mailSender.send(message);
+        try {
+            deliver(message);
+        } catch (MailAuthenticationException rejected) {
+            throw new IllegalStateException(CREDENTIAL_ERROR, rejected);
+        }
+    }
+
+    private void deliver(MimeMessage message) {
+        try {
+            mailSender.send(message);
+        } catch (MailSendException failure) {
+            if (fallback == null || !isConnectTimeout(failure)) throw failure;
+            fallback.send(message);
+        }
+    }
+
+    // A read timeout after DATA may mean Gmail already accepted the message.
+    static boolean isConnectTimeout(Throwable failure) {
+        for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SocketTimeoutException || cause instanceof ConnectException) {
+                String detail = String.valueOf(cause.getMessage()).toLowerCase(Locale.ROOT);
+                return detail.contains("connect") && (detail.contains("timed out") || detail.contains("timeout"));
+            }
+        }
+        return false;
     }
 }

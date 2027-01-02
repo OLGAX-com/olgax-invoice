@@ -22,14 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Provides the pricing controller controller for the Billing module.
- *
- * @author Olgax development team
- */
 @RestController
 @RequestMapping("/api/pricing")
 @PreAuthorize("hasAnyRole('ADMIN', 'MANAGER')")
+/** Exposes REST operations for Pricing billing resources. */
 public class PricingController {
 
     private final PricingCatalogService pricingCatalogService;

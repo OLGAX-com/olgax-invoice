@@ -1,8 +1,3 @@
-/**
- * Pricing Catalog Page component/module.
- * Props are declared by the component types in this module.
- * API integration: communicates with backend services through the shared Axios client or API routes.
- */
 import { useEffect, useState, type FormEvent } from 'react'
 import { Badge, Button, DataTable, EmptyState, Feedback, Input, SectionHeading } from '../../../components/ui'
 import { useAuth } from '../../../context/useAuth'
@@ -46,6 +41,7 @@ const blankDiscount = {
 }
 const blankTax = { name: '', rate: 0, isDefault: false }
 
+/** Renders pricing items, discounts, and tax configuration. */
 export function PricingCatalogPage() {
   const { user } = useAuth()
   const currency = user?.currency ?? 'USD'
